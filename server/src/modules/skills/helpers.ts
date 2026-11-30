@@ -6,7 +6,7 @@ import type { SkillRow, SkillVersionRow } from '../../db/rows.js';
  */
 
 /** Map a persisted skill row to the public `Skill` DTO. */
-export function toSkillDto(row: SkillRow): Skill {
+export function toSkillDto(row: SkillRow, agentCount?: number): Skill {
   return {
     id: row.id,
     name: row.name,
@@ -17,6 +17,7 @@ export function toSkillDto(row: SkillRow): Skill {
     enabled: row.enabled,
     version: row.version,
     evidence_files: row.evidenceFiles ?? null,
+    ...(agentCount !== undefined ? { agent_count: agentCount } : {}),
   };
 }
 

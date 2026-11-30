@@ -2,6 +2,9 @@ import 'dotenv/config';
 import { createDb, type Db } from './client.js';
 import * as t from './schema.js';
 import { eq, and } from 'drizzle-orm';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { skillFromMarkdown } from '../modules/skills/helpers.js';
 import {
   GENERAL_REVIEWER_PROMPT,
   SECURITY_REVIEWER_PROMPT,
@@ -463,6 +466,56 @@ Flag tests where mocking undermines the test's validity.
         await db.insert(t.agentSkills).values({ agentId: tqRow!.id, skillId: skillIds[name]!, order: i }).onConflictDoNothing();
       }
     }
+  }
+
+  // ---- API Contract Reviewer + 4 skills (texts read from docs/hw02) ----
+  const hw02 = (rel: string) =>
+    readFileSync(fileURLToPath(new URL(`../../../docs/hw02/${rel}`, import.meta.url)), 'utf8');
+  try {
+    const prompt = hw02('agents/api-contract-reviewer.md');
+    const acSkills = [
+      ['breaking-change', 'manual'],
+      ['response-schema', 'manual'],
+      ['semver-discipline', 'manual'],
+      ['deprecation-policy', 'imported_url'],
+    ] as const;
+    const parsed = acSkills.map(([f, source]) => ({
+      ...skillFromMarkdown(hw02(`skills/${f}.md`), f),
+      source,
+    }));
+
+    const acSkillIds: string[] = [];
+    for (const sk of parsed) {
+      const [ex] = await db.select().from(t.skills).where(and(eq(t.skills.workspaceId, workspaceId), eq(t.skills.name, sk.name)));
+      if (ex) {
+        acSkillIds.push(ex.id);
+        continue;
+      }
+      const [row] = await db.insert(t.skills).values({ workspaceId, ...sk, type: 'security', enabled: true, version: 1 }).returning();
+      await db.insert(t.skillVersions).values({ skillId: row!.id, version: 1, body: sk.body }).onConflictDoNothing();
+      acSkillIds.push(row!.id);
+    }
+
+    let [acAgent] = await db.select().from(t.agents).where(and(eq(t.agents.workspaceId, workspaceId), eq(t.agents.name, 'API Contract Reviewer')));
+    if (!acAgent) {
+      [acAgent] = await db.insert(t.agents).values({
+        workspaceId,
+        name: 'API Contract Reviewer',
+        description: 'Finds API-contract problems in a PR: routes, signatures, response shape, versioning, deprecation.',
+        provider: DEFAULT_PROVIDER,
+        model: DEFAULT_MODEL,
+        systemPrompt: prompt,
+        enabled: true,
+        version: 1,
+        createdBy: userId,
+      }).returning();
+    }
+    for (const [i, skillId] of acSkillIds.entries()) {
+      await db.insert(t.agentSkills).values({ agentId: acAgent!.id, skillId, order: i }).onConflictDoNothing();
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    console.warn('! docs/hw02 not found — skipping API Contract Reviewer seed');
   }
 
   return { workspaceId, userId };

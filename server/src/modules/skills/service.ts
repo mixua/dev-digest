@@ -52,13 +52,17 @@ export class SkillsService {
   }
 
   async list(workspaceId: string): Promise<Skill[]> {
-    const rows = await this.repo.list(workspaceId);
-    return rows.map(toSkillDto);
+    const [rows, counts] = await Promise.all([
+      this.repo.list(workspaceId),
+      this.repo.agentCounts(workspaceId),
+    ]);
+    return rows.map((r) => toSkillDto(r, counts.get(r.id) ?? 0));
   }
 
   async get(workspaceId: string, id: string): Promise<Skill | undefined> {
     const row = await this.repo.getById(workspaceId, id);
-    return row ? toSkillDto(row) : undefined;
+    if (!row) return undefined;
+    return toSkillDto(row, (await this.repo.agentCounts(workspaceId)).get(id) ?? 0);
   }
 
   async delete(workspaceId: string, id: string): Promise<boolean> {
