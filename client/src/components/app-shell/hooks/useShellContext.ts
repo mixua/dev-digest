@@ -19,7 +19,7 @@ interface ShellContextOptions {
  * list/active repo (mapped to the shell shape), theme, PR count, and the repo
  * selection / add / removal actions.
  */
-export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): ShellContext {
+export function useShellContext({ onOpenCommandPalette }: ShellContextOptions) {
   const t = useTranslations("shell");
   const pathname = usePathname() ?? "/";
   const router = useRouter();
@@ -27,6 +27,7 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
   const { repoId, repos, activeRepo, setRepoId } = useActiveRepo();
   const { data: pulls } = usePulls(repoId);
   const deleteRepo = useDeleteRepo();
+  const [pendingRemove, setPendingRemove] = React.useState<{ id: string; name: string } | null>(null);
 
   const onSelectRepo = React.useCallback(
     (id: string) => {
@@ -41,23 +42,28 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
   const onRemoveRepo = React.useCallback(
     (id: string) => {
       const target = repos.find((r) => r.id === id);
-      const ok = window.confirm(
-        t("removeRepo.confirm", { name: target?.full_name ?? t("removeRepo.fallbackName") }),
-      );
-      if (!ok) return;
-      deleteRepo.mutate(id, {
-        onSuccess: () => {
-          if (repoId === id) {
-            const next = repos.find((r) => r.id !== id);
-            router.push(next ? `/repos/${next.id}/pulls` : "/onboarding");
-          }
-        },
-      });
+      setPendingRemove({ id, name: target?.full_name ?? t("removeRepo.fallbackName") });
     },
-    [repos, repoId, t, deleteRepo, router],
+    [repos, t],
   );
 
-  return React.useMemo<ShellContext>(
+  const confirmRemove = React.useCallback(() => {
+    if (!pendingRemove) return;
+    const { id } = pendingRemove;
+    setPendingRemove(null);
+    deleteRepo.mutate(id, {
+      onSuccess: () => {
+        if (repoId === id) {
+          const next = repos.find((r) => r.id !== id);
+          router.push(next ? `/repos/${next.id}/pulls` : "/onboarding");
+        }
+      },
+    });
+  }, [pendingRemove, repos, repoId, deleteRepo, router]);
+
+  const cancelRemove = React.useCallback(() => setPendingRemove(null), []);
+
+  const ctx = React.useMemo<ShellContext>(
     () => ({
       Link,
       activeKey: activeKeyFor(pathname),
@@ -88,4 +94,6 @@ export function useShellContext({ onOpenCommandPalette }: ShellContextOptions): 
       pulls,
     ],
   );
+
+  return { ctx, pendingRemove, confirmRemove, cancelRemove };
 }

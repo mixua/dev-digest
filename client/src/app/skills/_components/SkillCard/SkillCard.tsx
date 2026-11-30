@@ -2,7 +2,9 @@
 "use client";
 
 import React from "react";
+import { useTranslations } from "next-intl";
 import { Icon, Badge, Toggle } from "@devdigest/ui";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { Skill } from "@devdigest/shared";
 import { useDeleteSkill } from "../../../../lib/hooks/skills";
 
@@ -24,7 +26,9 @@ export function SkillCard({
   onClick?: () => void;
   onToggle?: (enabled: boolean) => void;
 }) {
+  const t = useTranslations("skills.card");
   const del = useDeleteSkill();
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
   return (
     <div
       onClick={onClick}
@@ -60,12 +64,11 @@ export function SkillCard({
         <button
           onClick={(e) => {
             e.stopPropagation();
-            if (window.confirm(`Delete skill "${skill.name}"? This cannot be undone.`))
-              del.mutate(skill.id);
+            setConfirmDelete(true);
           }}
           disabled={del.isPending}
-          title="Delete skill"
-          aria-label="Delete skill"
+          title={t("deleteTitle")}
+          aria-label={t("deleteTitle")}
           style={{
             background: "none",
             border: "none",
@@ -102,12 +105,29 @@ export function SkillCard({
         <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
           ✎ {SOURCE_LABEL[skill.source] ?? skill.source}
         </span>
+        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>{t("version", { version: skill.version })}</span>
+        <span style={{ fontSize: 11, color: "var(--text-muted)" }}>
+          {t("agentCount", { count: skill.agent_count ?? 0 })}
+        </span>
         {skill.source !== "manual" && (
           <Badge color="var(--warning-text)" icon="AlertTriangle" style={{ fontSize: 10 }}>
             needs vetting
           </Badge>
         )}
       </div>
+      {confirmDelete && (
+        <ConfirmDialog
+          danger
+          title={t("deleteConfirmTitle")}
+          body={t("deleteConfirmBody", { name: skill.name })}
+          confirmLabel={t("delete")}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => {
+            setConfirmDelete(false);
+            del.mutate(skill.id);
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,6 +1,8 @@
 "use client";
 import React from "react";
+import { useTranslations } from "next-intl";
 import { Button, Badge, Skeleton } from "@devdigest/ui";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useSkillVersions, useRestoreSkillVersion, useSkill } from "../../../../../../../lib/hooks/skills";
 
 function SimpleDiff({ oldText, newText }: { oldText: string; newText: string }) {
@@ -52,6 +54,8 @@ export function VersionsTab({ skillId }: { skillId: string }) {
   const { data: skill } = useSkill(skillId);
   const restore = useRestoreSkillVersion();
   const [diffOpen, setDiffOpen] = React.useState<number | null>(null);
+  const [restoreVersion, setRestoreVersion] = React.useState<number | null>(null);
+  const t = useTranslations("skills.versions");
 
   if (isLoading) return <Skeleton height={200} />;
   if (!versions || versions.length === 0) {
@@ -100,11 +104,7 @@ export function VersionsTab({ skillId }: { skillId: string }) {
                   <Button
                     kind="secondary"
                     size="sm"
-                    onClick={() => {
-                      if (window.confirm(`Restore v${v.version}? This creates a new version with the old body.`)) {
-                        restore.mutate({ id: skillId, version: v.version });
-                      }
-                    }}
+                    onClick={() => setRestoreVersion(v.version)}
                     disabled={restore.isPending}
                   >
                     Restore
@@ -127,6 +127,18 @@ export function VersionsTab({ skillId }: { skillId: string }) {
           );
         })}
       </div>
+      {restoreVersion != null && (
+        <ConfirmDialog
+          title={t("restoreTitle")}
+          body={t("restoreBody", { version: restoreVersion })}
+          confirmLabel={t("restore")}
+          onCancel={() => setRestoreVersion(null)}
+          onConfirm={() => {
+            restore.mutate({ id: skillId, version: restoreVersion });
+            setRestoreVersion(null);
+          }}
+        />
+      )}
     </div>
   );
 }

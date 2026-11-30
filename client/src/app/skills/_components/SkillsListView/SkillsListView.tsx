@@ -4,17 +4,21 @@
 
 import React from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Button, Dropdown, EmptyState, ErrorState, Skeleton, Icon } from "@devdigest/ui";
 import { AppShell } from "../../../../components/app-shell";
 import { useSkills, useUpdateSkill } from "../../../../lib/hooks/skills";
 import { SkillCard } from "../SkillCard";
 import { ImportDrawer } from "../ImportDrawer";
+import { CreateSkillModal } from "../CreateSkillModal";
 
 export function SkillsListView() {
   const router = useRouter();
   const { data: skills, isLoading, isError, refetch } = useSkills();
   const update = useUpdateSkill();
+  const t = useTranslations("skills.page");
   const [importOpen, setImportOpen] = React.useState(false);
+  const [createOpen, setCreateOpen] = React.useState(false);
   const [search, setSearch] = React.useState("");
 
   const list = (skills ?? []).filter(
@@ -27,6 +31,7 @@ export function SkillsListView() {
   return (
     <AppShell crumb={[{ label: "Skills Lab" }, { label: "Skills" }]}>
       {importOpen && <ImportDrawer onClose={() => setImportOpen(false)} />}
+      {createOpen && <CreateSkillModal onClose={() => setCreateOpen(false)} />}
       <div style={{ padding: "24px 32px", maxWidth: 960, margin: "0 auto" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 20 }}>
           <h1 style={{ fontSize: 22, fontWeight: 700, flex: 1 }}>Skills</h1>
@@ -66,7 +71,8 @@ export function SkillsListView() {
               </Button>
             }
             items={[
-              { label: "Import from file", icon: "Upload", onClick: () => setImportOpen(true) },
+              { label: t("menu.create"), icon: "Plus", onClick: () => setCreateOpen(true) },
+              { label: t("menu.fromFile"), icon: "Upload", onClick: () => setImportOpen(true) },
             ]}
           />
         </div>
@@ -89,9 +95,9 @@ export function SkillsListView() {
           <EmptyState
             icon="Sparkles"
             title="No skills yet"
-            body="Import a skill from a file or create one from scratch."
-            cta="Import from file"
-            onCta={() => setImportOpen(true)}
+            body={t("empty.body")}
+            cta={t("empty.cta")}
+            onCta={() => setCreateOpen(true)}
           />
         )}
         {list.length > 0 && (

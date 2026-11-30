@@ -7,14 +7,16 @@
     "searchPlaceholder": "Search skills…",
     "loadError": "Could not load skills.",
     "menu": {
+      "create": "Create skill",
       "fromFile": "Import from file",
       "fromUrl": "Import from URL",
       "community": "Search community skills…"
     },
     "empty": {
       "title": "No skills yet",
-      "body": "Import a skill from a file, a URL, or the community catalog.",
-      "cta": "Import from file"
+      "body": "Create a skill from scratch or import one from a file.",
+      "cta": "Create skill",
+      "ctaImport": "Import from file"
     },
     "selectPrompt": {
       "title": "Select a skill",
@@ -148,5 +150,41 @@
     "bodyLabel": "Skill body (Markdown)",
     "bodyHint": "Saving a changed body creates a new immutable version.",
     "version": "v{version}"
+  },
+  "card": {
+    "version": "v{version}",
+    "agentCount": "{count, plural, one {# agent} other {# agents}}",
+    "deleteTitle": "Delete skill",
+    "deleteConfirmTitle": "Delete skill?",
+    "deleteConfirmBody": "Delete skill \"{name}\"? This cannot be undone.",
+    "delete": "Delete"
+  },
+  "versions": {
+    "restoreTitle": "Restore version?",
+    "restoreBody": "Restore v{version}? This creates a new version with the old body.",
+    "restore": "Restore"
+  },
+  "create": {
+    "title": "Create skill",
+    "subtitle": "Write a skill from scratch.",
+    "name": "Name",
+    "nameHint": "A slug - lowercase letters, digits and dashes. It names the file and the prompt heading.",
+    "nameInvalid": "Use lowercase letters, digits and dashes only.",
+    "description": "Description",
+    "descriptionHint": "This is the skill's interface - write it imperatively (\"Flag any test that asserts only the happy path\"), not descriptively.",
+    "type": "Type",
+    "enabled": "Enabled",
+    "body": "Skill body (Markdown)",
+    "tokens": "~{count} tokens",
+    "cancel": "Cancel",
+    "create": "Create skill",
+    "creating": "Creating…",
+    "created": "Skill \"{name}\" created",
+    "types": {
+      "rubric": "Rubric",
+      "convention": "Convention",
+      "security": "Security",
+      "custom": "Custom"
+    }
   }
 }

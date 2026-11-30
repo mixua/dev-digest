@@ -6,7 +6,9 @@
 "use client";
 
 import React from "react";
+import { useTranslations } from "next-intl";
 import { Icon, Badge } from "@devdigest/ui";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { ReviewRecord, RunSummary, Verdict } from "@devdigest/shared";
 import { FindingsPanel } from "../FindingsPanel";
 import { VerdictBanner } from "../VerdictBanner";
@@ -54,6 +56,8 @@ export function ReviewRunAccordion({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetRunId, targetNonce, review.run_id]);
   const del = useDeleteReview(prId);
+  const t = useTranslations("prReview");
+  const [confirmDelete, setConfirmDelete] = React.useState(false);
   const findings = review.findings;
   const blockers = findings.filter((f) => f.severity === "CRITICAL" && !f.dismissed_at).length;
   const verdictColor = review.verdict ? VERDICT_COLOR[review.verdict] ?? "var(--text-muted)" : "var(--text-muted)";
@@ -111,9 +115,7 @@ export function ReviewRunAccordion({
         <button
           onClick={(e) => {
             e.stopPropagation();
-            if (window.confirm(`Delete this "${review.agent_name ?? "agent"}" review run and its findings?`)) {
-              del.mutate(review.id);
-            }
+            setConfirmDelete(true);
           }}
           disabled={del.isPending}
           title="Delete this review run"
@@ -157,6 +159,19 @@ export function ReviewRunAccordion({
             headSha={headSha}
           />
         </div>
+      )}
+      {confirmDelete && (
+        <ConfirmDialog
+          danger
+          title={t("deleteRun.title")}
+          body={t("deleteRun.reviewBody", { agent: review.agent_name ?? "agent" })}
+          confirmLabel={t("deleteRun.confirm")}
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={() => {
+            setConfirmDelete(false);
+            del.mutate(review.id);
+          }}
+        />
       )}
     </div>
   );

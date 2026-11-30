@@ -7,7 +7,9 @@
 
 import React from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Skeleton, ErrorState } from "@devdigest/ui";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { AppShell } from "../../../../../components/app-shell";
 import { RepoNotFound } from "@/components/repo-not-found";
 import { PrDetailHeader } from "./_components/PrDetailHeader";
@@ -45,6 +47,8 @@ export default function PRDetailPage() {
   const { data: activeRuns } = usePrActiveRuns(prId);
   const { data: prRuns } = usePrRuns(prId);
   const deleteRun = useDeleteRun(prId);
+  const t = useTranslations("prReview");
+  const [runToDelete, setRunToDelete] = React.useState<string | null>(null);
   const liveRunIds = (activeRuns ?? []).map((r) => r.run_id);
   const reviewRunning = liveRunIds.length > 0;
   const cancel = useCancelRun();
@@ -149,10 +153,7 @@ export default function PRDetailPage() {
             headSha={pr.head_sha}
             cancelMutation={cancel}
             onOpenTrace={(id) => setParam("trace", id)}
-            onDelete={(id) => {
-              if (window.confirm("Delete this run from history? (its logs are removed too)"))
-                deleteRun.mutate(id);
-            }}
+            onDelete={setRunToDelete}
             onRunDone={() => {
               invalidateActiveRuns();
               invalidateRunHistory();
@@ -178,6 +179,19 @@ export default function PRDetailPage() {
           findings={runs.find((r) => r.run_id === traceRunId)?.findings ?? []}
           agentName={runs.find((r) => r.run_id === traceRunId)?.agent_name ?? null}
           onClose={() => setParam("trace", null)}
+        />
+      )}
+      {runToDelete && (
+        <ConfirmDialog
+          danger
+          title={t("deleteRun.title")}
+          body={t("deleteRun.body")}
+          confirmLabel={t("deleteRun.confirm")}
+          onCancel={() => setRunToDelete(null)}
+          onConfirm={() => {
+            deleteRun.mutate(runToDelete);
+            setRunToDelete(null);
+          }}
         />
       )}
     </AppShell>

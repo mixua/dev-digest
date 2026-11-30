@@ -23,6 +23,8 @@ so the next agent/session doesn't relearn it. Append-only — see the
 
 ## Recurring Errors & Fixes
 
+- **2026-11-30** — Escape handling belongs in the shared `Modal` (`src/vendor/ui/kit/Modal.tsx`), not per dialog: before it, Escape left the Create-skill modal's overlay on screen and blocked the page. Also: `ReviewRunAccordion`'s header is `role="button"` with nested buttons, so its accessible name contains "Delete this review run" — in tests/Playwright select nested buttons with `exact: true`, or the header (toggle) gets clicked instead.
+
 - **2026-11-21** — Dev overlay "Updating a style property during rerender (borderColor) when a conflicting property is set (borderLeftColor)" comes from `FindingCard`: `borderColor` is itself a shorthand (all 4 sides) mixed with `borderLeftColor`, despite the "All-longhand" comment. Fires whenever a card's `focused` flips (j/k nav, severity filter). Fix: set `borderTopColor`/`borderRightColor`/`borderBottomColor` separately. Not fixed yet (HW L01 forbade touching `FindingCard`). Evidence: `client/src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/styles.ts:10-13`.
 
 ## Session Notes
