@@ -131,6 +131,62 @@ d('Testcontainers: DB-backed routes via app.inject', () => {
     await app.close();
   });
 
+  it('GET /repos/:id/pulls sums findings_* over the latest review of each agent', async () => {
+    const config = loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
+    const app = await buildApp({
+      config,
+      db: pg.handle.db,
+      overrides: { git: new MockGitClient(), github: new MockGitHubClient() },
+    });
+    const repoId = (await app.inject({ method: 'GET', url: '/repos' })).json()[0]!.id;
+    const before = (await app.inject({ method: 'GET', url: `/repos/${repoId}/pulls` })).json();
+    const pr = before[0]!;
+    const baseCrit = pr.findings_critical ?? 0;
+    const baseWarn = pr.findings_warning ?? 0;
+    const baseSugg = pr.findings_suggestion ?? 0;
+
+    // New review by an agent with no review on this PR yet → its findings ADD to
+    // the per-agent sum; assert on the delta (robust to seed data).
+    const db = pg.handle.db;
+    const ws = (await db.select().from(t.workspaces).limit(1))[0]!;
+    const agent = (await db.select().from(t.agents).where(eq(t.agents.workspaceId, ws.id)).limit(1))[0]!;
+    const [review] = await db
+      .insert(t.reviews)
+      .values({ workspaceId: ws.id, prId: pr.id, agentId: agent.id, kind: 'review', score: 42 })
+      .returning();
+    const mk = (severity: string, i: number) => ({
+      reviewId: review!.id,
+      file: 'src/a.ts',
+      startLine: i,
+      endLine: i,
+      severity,
+      category: 'bug',
+      title: `f${i}`,
+      rationale: 'r',
+      confidence: 0.9,
+    });
+    await db
+      .insert(t.findings)
+      .values([
+        mk('CRITICAL', 1),
+        mk('CRITICAL', 2),
+        mk('WARNING', 3),
+        mk('SUGGESTION', 4),
+        mk('SUGGESTION', 5),
+        mk('SUGGESTION', 6),
+      ]);
+
+    const after = (await app.inject({ method: 'GET', url: `/repos/${repoId}/pulls` })).json();
+    const updated = after.find((p: { id: string }) => p.id === pr.id)!;
+    // Delta == this agent's review (2 CRITICAL, 1 WARNING, 3 SUGGESTION); the newest
+    // review still drives the score ring.
+    expect(updated.findings_critical - baseCrit).toBe(2);
+    expect(updated.findings_warning - baseWarn).toBe(1);
+    expect(updated.findings_suggestion - baseSugg).toBe(3);
+    expect(updated.score).toBe(42);
+    await app.close();
+  });
+
   it('POST /repos/:id/poll syncs PR list and does NOT trigger a review', async () => {
     const config = loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv);
     const app = await buildApp({
