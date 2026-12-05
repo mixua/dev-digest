@@ -57,15 +57,16 @@ export function usePrReviews(prId: string | null | undefined) {
   });
 }
 
-/** Delete one run from the PR's run history (+ its trace). */
-export function useSmartDiff(prId: string, enabled = true) {
+/** Files grouped by role + finding lines from the latest review of each agent (no LLM). */
+export function useSmartDiff(prId: string | null | undefined) {
   return useQuery({
     queryKey: ["smart-diff", prId],
     queryFn: () => api.get<SmartDiffResponse>(`/pulls/${prId}/smart-diff`),
-    enabled: enabled && !!prId,
+    enabled: !!prId,
   });
 }
 
+/** Delete one run from the PR's run history (+ its trace). */
 export function useDeleteRun(prId: string | null | undefined) {
   const qc = useQueryClient();
   return useMutation({

@@ -20,7 +20,7 @@ export function DiffTab({ prId, files, canComment }: DiffTabProps) {
   const t = useTranslations("prReview");
   const { data: comments } = usePrComments(prId);
   const create = useCreatePrComment(prId);
-  const smart = useSmartDiff(prId ?? "", !!prId);
+  const smart = useSmartDiff(prId);
   const { data: reviews } = usePrReviews(prId);
   const action = useFindingAction();
   // Comments start hidden so the diff is clean by default — toggle to reveal.
@@ -28,7 +28,7 @@ export function DiffTab({ prId, files, canComment }: DiffTabProps) {
   const [mode, setMode] = React.useState<"smart" | "original">("smart");
 
   const groups = smart.data?.groups;
-  const useGroups = mode === "smart" && !!groups && groups.length > 0;
+  const showGroups = mode === "smart" && !!groups && groups.length > 0;
 
   // Only findings the smart-diff endpoint reports (latest per agent, non-dismissed).
   const findingsByPath = React.useMemo(() => {
@@ -114,7 +114,7 @@ export function DiffTab({ prId, files, canComment }: DiffTabProps) {
       <DiffViewer
         files={files}
         commenting={commenting}
-        groups={useGroups ? groups : undefined}
+        groups={showGroups ? groups : undefined}
         groupLabels={groupLabels}
         findingsByPath={findingsByPath}
         findingsDotLabel={t("smartDiff.findingsDot")}

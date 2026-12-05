@@ -44,6 +44,8 @@ export class IntentService {
    * Compute + store on miss.
    */
   async getOrCompute(workspaceId: string, prId: string): Promise<PrIntentRecord> {
+    // Workspace guard before the cache read (getIntent is keyed by prId only).
+    if (!(await this.repo.getPull(workspaceId, prId))) throw new NotFoundError(`Pull request not found: ${prId}`);
     const stored = await this.repo.getIntent(prId);
     if (stored) {
       return { ...stored, pr_id: prId };

@@ -63,11 +63,11 @@ function buildUserMessage(opts: {
   const parts: string[] = [];
 
   // Always: PR title
-  parts.push(`## PR Title\n${title}`);
+  parts.push(`## PR Title\n${wrapUntrusted('pr_title', title)}`);
 
   // Optional: PR body
   if (body?.trim()) {
-    parts.push(`## PR Description\n${body.trim()}`);
+    parts.push(`## PR Description\n${wrapUntrusted('pr_description', body.trim())}`);
   }
 
   // Optional: linked issue
@@ -78,7 +78,7 @@ function buildUserMessage(opts: {
     ]
       .filter(Boolean)
       .join('');
-    parts.push(`## Linked Issue\n${issueText}`);
+    parts.push(`## Linked Issue\n${wrapUntrusted('linked_issue', issueText)}`);
   }
 
   // Optional: resolved references (plans/specs)
