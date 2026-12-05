@@ -8,6 +8,8 @@ so the next agent/session doesn't relearn it. Append-only — see the
 
 ## What Doesn't Work
 
+- **2026-12-06** — Reading a cache table keyed only by `prId` (e.g. `pr_intent` via `getIntent`) before any workspace check leaks data across workspaces: the lab's `IntentService.getOrCompute` only scoped on the cache-miss path. Call `repo.getPull(workspaceId, prId)` → `NotFoundError` first, then read the cache. Evidence: `server/src/modules/intent/service.ts:47`.
+
 ## Codebase Patterns
 
 - **2026-11-22** — PR-list FINDINGS counts are a sum over the LATEST review of EACH agent (not the single newest review): reviews are read newest-first, `latestReviewIdsPerAgent` keeps the first per (prId, agentId), then one grouped `count(*)` over findings. Score stays = newest review. Client popover mirrors the same scope (`latestRunFindings`). Evidence: `server/src/modules/pulls/findings.ts`, `server/src/modules/pulls/routes.ts`.
@@ -19,6 +21,8 @@ so the next agent/session doesn't relearn it. Append-only — see the
 ## Tool & Library Notes
 
 - **2026-06-14** — New DB columns: edit `db/schema/*.ts`, then `pnpm db:generate` (drizzle-kit) auto-generates `00NN_*.sql`. Never hand-write migration SQL; apply with `pnpm db:migrate`.
+- **2026-12-06** — `picomatch(list, { basename: true })` silently stops matching the slash-containing patterns in a mixed list (`**/dist/**` no longer matched `dist/app.js`). Compile two matchers per rule — slash-free patterns with `basename: true`, slash patterns with an explicit `**/` prefix and no basename — and OR them. `dot: true` is needed for `.github`/`.claude`/`.env*`. Evidence: `server/src/modules/reviews/smart-diff/classify.ts:5-7`.
+- **2026-12-06** — `latestReviewIdsPerAgent` moved to `modules/_shared/latest-reviews.ts` (re-exported from `pulls/findings.ts`); reuse it for any "latest review of each agent" scope instead of importing across modules — Smart Diff `finding_lines` uses it too. Evidence: `server/src/modules/reviews/smart-diff/build.ts:2`.
 
 ## Recurring Errors & Fixes
 

@@ -22,6 +22,9 @@ so the next agent/session doesn't relearn it. Append-only — see the
 
 ## Tool & Library Notes
 
+- **2026-12-06** — `pnpm build` writes into the same `.next/` the running `pnpm dev` uses — stop the dev server before a build check and restart it after, or the dev server breaks/exits. Evidence: `client/package.json` (`build`/`dev` scripts).
+- **2026-12-06** — Playwright walks on the PR page: "Run Review" opens a dropdown (pick "Run all enabled agents" or an agent), and starting a run switches to the Findings tab (`onRunStart`); the "Files changed" tab text includes its count, so match it with `/^Files changed/`, not `exact`. Evidence: `client/src/app/repos/[repoId]/pulls/[number]/page.tsx:136`.
+
 ## Recurring Errors & Fixes
 
 - **2026-11-30** — Escape handling belongs in the shared `Modal` (`src/vendor/ui/kit/Modal.tsx`), not per dialog: before it, Escape left the Create-skill modal's overlay on screen and blocked the page. Also: `ReviewRunAccordion`'s header is `role="button"` with nested buttons, so its accessible name contains "Delete this review run" — in tests/Playwright select nested buttons with `exact: true`, or the header (toggle) gets clicked instead.
