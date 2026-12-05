@@ -122,5 +122,16 @@
     "body": "Delete this run from history? (its logs are removed too)",
     "reviewBody": "Delete this \"{agent}\" review run and its findings?",
     "confirm": "Delete"
+  },
+  "overview": {
+    "descriptionLabel": "Description"
+  },
+  "intent": {
+    "sectionLabel": "Intent",
+    "recompute": "Recompute",
+    "recomputeAriaLabel": "Recompute PR intent",
+    "inScopeLabel": "In scope",
+    "outOfScopeLabel": "Out of scope",
+    "error": "Could not load intent. Click Recompute to try again."
   }
 }

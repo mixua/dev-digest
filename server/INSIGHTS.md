@@ -14,6 +14,7 @@ so the next agent/session doesn't relearn it. Append-only — see the
 
 - **2026-06-14** — Shared contracts (`@devdigest/shared`) are vendored as TWO hand-maintained copies — `server/src/vendor/shared/` and `client/src/vendor/shared/` — resolved by tsconfig path alias, NOT auto-synced. Adding a field means editing both in lock-step; the only diffs between copies are comments. Evidence: `server/src/vendor/shared/contracts/trace.ts`, `platform.ts`.
 - **2026-06-14** — `completeAgentRun`'s `values` shape is declared in TWO places that must match: the repo fn (`repository/run.repo.ts`) AND the interface wrapper (`repository.ts:151`). Adding a field needs both or typecheck fails.
+- **2026-12-06** — New outbound-adapter port recipe (see `WebFetchClient`): interface in `vendor/shared/adapters.ts` (additive), concrete in `adapters/<cat>/`, imported ONLY in `container.ts`, private `_field` + lazy getter honoring `overrides.field`, `field?` in `ContainerOverrides`, and a mock in `adapters/mocks.ts` — all together or typecheck fails. Evidence: `server/src/platform/container.ts:58,85,105`, `server/src/adapters/http/web-fetch.ts`.
 
 ## Tool & Library Notes
 
@@ -21,6 +22,8 @@ so the next agent/session doesn't relearn it. Append-only — see the
 
 ## Recurring Errors & Fixes
 
+- **2026-12-06** — `RunLogger` is message-first and has no `warn`: `info(msg, data?)`, `error(msg, data?)` (+ `tool`/`result`). `runLog.info({ prId }, "msg")` gives TS2345 and `runLog.warn(...)` gives TS2339 — use `runLog.info("msg", { prId })` for non-fatal advisories. Evidence: `server/src/platform/run-logger.ts:55,65`.
+- **2026-12-06** — Editing `vendor/shared/contracts/platform.ts` with an AI edit tool can swap ASCII `'` string delimiters for curly quotes, causing TS1127 "Invalid character" that fails typecheck in server AND reviewer-core. Curly apostrophes INSIDE the string (e.g. line 55) are fine; check `git diff` for changed delimiters. Evidence: `server/src/vendor/shared/contracts/platform.ts:55`.
 
 ## Session Notes
 
