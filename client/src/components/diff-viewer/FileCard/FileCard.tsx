@@ -3,6 +3,8 @@
 "use client";
 
 import React from "react";
+import type { ReactNode } from "react";
+import type { FindingRecord } from "@devdigest/shared";
 import { useTranslations } from "next-intl";
 import { Icon } from "@devdigest/ui";
 import type { PrFile } from "@/lib/types";
@@ -11,12 +13,14 @@ import { parsePatch, type Line } from "../helpers";
 import {
   buildThreads,
   keysForLine,
+  partitionFindings,
   partitionThreads,
   type CommentThread,
   type DiffCommentApi,
 } from "../comments";
 import { s, chevronFor } from "../styles";
 import { CodeLine } from "../CodeLine";
+import { FindingsOutsidePatch } from "../FindingsOutsidePatch";
 import { OutdatedComments } from "../OutdatedComments";
 
 /** Threads anchored to a given parsed line (RIGHT=new, LEFT=old). */
@@ -30,7 +34,21 @@ function threadsForLine(ln: Line, matched: Map<string, CommentThread[]>): Commen
   return out;
 }
 
-export function FileCard({ file, commenting }: { file: PrFile; commenting?: DiffCommentApi }) {
+export function FileCard({
+  file,
+  commenting,
+  findings,
+  renderFinding,
+  findingsDotLabel,
+  findingsOutsideTitle,
+}: {
+  file: PrFile;
+  commenting?: DiffCommentApi;
+  findings?: FindingRecord[];
+  renderFinding?: (f: FindingRecord) => ReactNode;
+  findingsDotLabel?: string;
+  findingsOutsideTitle?: string;
+}) {
   const t = useTranslations("shell");
   const [open, setOpen] = React.useState(
     (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
@@ -48,6 +66,14 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
     return partitionThreads(fileThreads, renderedKeys);
   }, [comments, file.path, lines]);
 
+  const { byKey, outside } = React.useMemo(() => {
+    const renderedKeys = new Set<string>();
+    for (const ln of lines) for (const k of keysForLine(ln)) renderedKeys.add(k);
+    return partitionFindings(findings ?? [], renderedKeys);
+  }, [findings, lines]);
+  const findingCount = findings?.length ?? 0;
+  const showFindings = commenting?.showComments !== false;
+
   const commentCount = commenting
     ? commenting.comments.filter((c) => c.path === file.path).length
     : 0;
@@ -60,6 +86,9 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
         <span className="mono" style={s.filePath}>
           {file.path}
         </span>
+        {findingCount > 0 && (
+          <span role="img" aria-label={findingsDotLabel ?? "Findings"} title={findingsDotLabel} style={s.findingsDot} />
+        )}
         <span className="mono tnum" style={s.fileStat}>
           <span style={s.addText}>+{file.additions}</span>{" "}
           <span style={s.delText}>−{file.deletions}</span>
@@ -85,10 +114,15 @@ export function FileCard({ file, commenting }: { file: PrFile; commenting?: Diff
                 path={file.path}
                 threads={threadsForLine(ln, matched)}
                 commenting={commenting}
+                findings={byKey.get(`RIGHT:${ln.newNo}`)}
+                renderFinding={renderFinding}
               />
             ))
           )}
           {commenting && commenting.showComments && <OutdatedComments threads={outdated} />}
+          {renderFinding && showFindings && (
+            <FindingsOutsidePatch findings={outside} renderFinding={renderFinding} title={findingsOutsideTitle} />
+          )}
         </div>
       )}
     </div>

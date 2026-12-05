@@ -2,6 +2,7 @@
    Pure helpers + the API shape the viewer needs; React bits live in
    DiffComments.tsx. Comments are GitHub PR review comments, proxied live. */
 import type { CSSProperties } from "react";
+import type { FindingRecord } from "@devdigest/shared";
 import type { PrReviewComment } from "../../lib/types";
 import type { Line } from "./helpers";
 
@@ -103,6 +104,33 @@ export function partitionThreads(
     }
   }
   return { matched, outdated };
+}
+
+/** Split findings into ones anchored to a rendered RIGHT line and the rest. */
+export function partitionFindings(
+  findings: FindingRecord[],
+  renderedKeys: Set<string>,
+): { byKey: Map<string, FindingRecord[]>; outside: FindingRecord[] } {
+  const byKey = new Map<string, FindingRecord[]>();
+  const outside: FindingRecord[] = [];
+  for (const f of findings) {
+    const key = lineKey("RIGHT", f.start_line);
+    if (key && renderedKeys.has(key)) {
+      const list = byKey.get(key) ?? [];
+      list.push(f);
+      byKey.set(key, list);
+    } else {
+      outside.push(f);
+    }
+  }
+  return { byKey, outside };
+}
+
+const SEV_RANK: Record<FindingRecord["severity"], number> = { CRITICAL: 2, WARNING: 1, SUGGESTION: 0 };
+
+/** Highest severity among findings (caller guarantees non-empty). */
+export function worstSeverity(findings: FindingRecord[]): FindingRecord["severity"] {
+  return findings.reduce((w, f) => (SEV_RANK[f.severity] > SEV_RANK[w] ? f.severity : w), findings[0]!.severity);
 }
 
 // ---- styles (layout only; cards/inputs/buttons reuse @devdigest/ui) ----
