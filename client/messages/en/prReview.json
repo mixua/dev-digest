@@ -67,7 +67,7 @@
     "reviewerOrdered": "Reviewer-ordered diff",
     "smartOrder": "Smart",
     "originalOrder": "Original",
-    "summary": "{files} files · +{add} −{del}",
+    "summary": "{files, plural, one {# file} other {# files}} · +{add} −{del}",
     "findingsDot": "Has findings",
     "findingsOutsidePatch": "Findings outside the diff",
     "wiringLabel": "Wiring",

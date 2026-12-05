@@ -17,7 +17,7 @@ import type { Intent, PrIntentRecord, UnifiedDiff } from '@devdigest/shared';
 import { NotFoundError } from '../../platform/errors.js';
 import { ReviewRepository } from '../reviews/repository.js';
 import type { PullRow } from '../reviews/repository.js';
-import * as schema from '../../db/schema.js';
+import type * as schema from '../../db/schema.js';
 import { loadDiff } from '../reviews/diff-loader.js';
 import { parseReferences, resolveReferences } from './references.js';
 import { classifyIntent } from './classifier.js';
