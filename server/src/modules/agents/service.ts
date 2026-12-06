@@ -108,6 +108,12 @@ export class AgentsService {
     return row ? toAgentDto(row) : undefined;
   }
 
+  /** Set ordered context-doc paths. No version bump. */
+  async setContextDocs(workspaceId: string, id: string, paths: string[]): Promise<Agent | undefined> {
+    const row = await this.repo.setContextDocs(workspaceId, id, paths);
+    return row ? toAgentDto(row) : undefined;
+  }
+
   /**
    * Config history for an agent, newest version first. Workspace-scoped: returns
    * undefined when the agent isn't in this workspace (the route maps that to 404)

@@ -17,6 +17,7 @@ export function toSkillDto(row: SkillRow, agentCount?: number): Skill {
     enabled: row.enabled,
     version: row.version,
     evidence_files: row.evidenceFiles ?? null,
+    context_doc_paths: row.contextDocPaths ?? [],
     ...(agentCount !== undefined ? { agent_count: agentCount } : {}),
   };
 }

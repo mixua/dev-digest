@@ -9,6 +9,8 @@ import { REVIEW_STRATEGY } from './constants.js';
 import { formatSkillForPrompt, taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
 import { IntentService } from '../intent/service.js';
+import { resolveSpecPaths } from '../project-context/injection.js';
+import { readDocument } from '../project-context/documents.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -178,6 +180,10 @@ export class ReviewRunExecutor {
 
     runLog.info(`Starting review with agent "${agent.name}" (${agent.provider}/${agent.model})`);
 
+    // Declared before try so the failure trace can include them.
+    const readPaths: string[] = [];
+    const missing: string[] = [];
+
     try {
       // Resolve the agent's LLM provider. (container.llm throws if the provider
       // key is missing — caught below and persisted as a failed run.)
@@ -215,6 +221,26 @@ export class ReviewRunExecutor {
       const skillBodies = linked.filter((l) => l.skill.enabled).map((l) => formatSkillForPrompt(l.skill));
       if (skillBodies.length) runLog.info(`skills: ${skillBodies.length} enabled skill(s) attached`);
 
+      // Project-context specs: agent + enabled-skill paths, read guarded and
+      // fail-soft. RAW texts go to reviewer-core, which wraps them as untrusted.
+      const specPaths = resolveSpecPaths({
+        agentPaths: agent.contextDocPaths ?? [],
+        loadedSkills: linked.filter((l) => l.skill.enabled).map((l) => ({ paths: l.skill.contextDocPaths ?? [] })),
+      });
+      const specTexts: string[] = [];
+      const repoRef = { owner: repo.owner, name: repo.name };
+      for (const p of specPaths) {
+        try {
+          specTexts.push(await readDocument(this.container.git, repoRef, p));
+          readPaths.push(p);
+        } catch {
+          missing.push(p);
+        }
+      }
+      if (specPaths.length) {
+        runLog.info(`Project context: ${readPaths.length} spec(s) injected, ${missing.length} missing`);
+      }
+
       // ---- Engine: assemble → single-pass → grounding -----------------------
       // The pure review pipeline lives in @devdigest/reviewer-core (shared with
       // the CI runner). The service owns only I/O: repo-intel context resolution
@@ -237,6 +263,7 @@ export class ReviewRunExecutor {
         ...(pull.body ? { prDescription: pull.body } : {}),
         // Intent block (once per run, best-effort); reviewer-core wraps it as untrusted.
         ...(intentBlock ? { intent: intentBlock } : {}),
+        ...(specTexts.length ? { specs: specTexts } : {}),
         task,
         ...(skillBodies.length ? { skills: skillBodies } : {}),
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,
@@ -314,7 +341,8 @@ export class ReviewRunExecutor {
         })),
         raw_output: outcome.raw,
         memory_pulled: [],
-        specs_read: [],
+        specs_read: readPaths,
+        ...(missing.length ? { specs_missing: missing } : {}),
         // Persisted log = the run's FULL event buffer (incl. shared pre-work:
         // diff load + intent), not just events recorded inside this method.
         log: runLog.logFor(runId),
@@ -343,7 +371,11 @@ export class ReviewRunExecutor {
         })
         .catch(() => undefined);
       await this.repo
-        .saveRunTrace(runId, this.traceFromBuffer(runId, pull, agent, '0/0 passed', Date.now() - start))
+        .saveRunTrace(runId, {
+          ...this.traceFromBuffer(runId, pull, agent, '0/0 passed', Date.now() - start),
+          specs_read: readPaths,
+          ...(missing.length ? { specs_missing: missing } : {}),
+        })
         .catch(() => undefined);
       this.container.runBus.complete(runId);
       throw err;
