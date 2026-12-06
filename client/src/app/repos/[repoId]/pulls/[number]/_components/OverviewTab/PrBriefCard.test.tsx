@@ -77,7 +77,7 @@ describe("PrBriefCard", () => {
     renderCard(READY);
     expect(screen.getByText("Adds a thing.")).toBeInTheDocument();
     expect(screen.getByText("$0.0123 · 100→50")).toBeInTheDocument();
-    expect(screen.getByText(/older commit/)).toBeInTheDocument();
+    expect(screen.getByText(/New commits since this brief/)).toBeInTheDocument();
     expect(screen.getByText("live-intent-card")).toBeInTheDocument();
     expect(screen.getByText("live-blast-card")).toBeInTheDocument();
     const items = screen.getAllByRole("listitem").map((li) => li.textContent);
@@ -88,6 +88,15 @@ describe("PrBriefCard", () => {
     expect(link).toHaveAttribute("href", "/repos/r1/pulls/7?tab=diff&file=src%2Fa+b.ts&line=12");
     expect(screen.getByText("Data unavailable: blast radius")).toBeInTheDocument();
     expect(screen.getByText("No prior PRs overlap these files.")).toBeInTheDocument();
+  });
+
+  it("empty states", () => {
+    renderCard({
+      ...READY,
+      brief: { ...READY.brief, risks: { risks: [] }, review_focus: [] },
+    } as BriefResponse);
+    expect(screen.getByText("No notable risks flagged.")).toBeInTheDocument();
+    expect(screen.getByText("No focus suggested")).toBeInTheDocument();
   });
 
   it("omits cost when null", () => {

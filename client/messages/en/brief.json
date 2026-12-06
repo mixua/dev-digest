@@ -27,7 +27,9 @@
     "medium": "Medium",
     "low": "Low"
   },
-  "stale": "This brief is for an older commit. Regenerate to refresh it.",
+  "stale": "New commits since this brief",
+  "reviewFocusTitle": "Review focus",
+  "noFocus": "No focus suggested",
   "missing": "Data unavailable: {items}",
   "missingItem": {
     "intent": "intent",

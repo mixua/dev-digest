@@ -71,7 +71,14 @@ function ReviewFocus({ items }: { items: PrBrief["review_focus"] }) {
   const t = useTranslations("brief");
   const pathname = usePathname();
   const params = useSearchParams();
-  if (items.length === 0) return null;
+  if (items.length === 0) {
+    return (
+      <section>
+        <SectionLabel icon="Target">{t("reviewFocusTitle")}</SectionLabel>
+        <p style={b.muted}>{t("noFocus")}</p>
+      </section>
+    );
+  }
   return (
     <section>
       <SectionLabel icon="Target">{t("reviewFocus", { count: items.length })}</SectionLabel>
@@ -113,7 +120,15 @@ export function PrBriefCard({ prId, repoId, repoFullName, headSha }: PrBriefCard
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <Card pad style={{ marginBottom: 0 }}>
-        <SectionLabel icon="FileText" right={action}>
+        <SectionLabel
+          icon="FileText"
+          right={
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+              {ready?.meta.stale && <span style={b.muted}>{t("stale")}</span>}
+              {action}
+            </span>
+          }
+        >
           {t("title")}
         </SectionLabel>
 
@@ -145,7 +160,6 @@ export function PrBriefCard({ prId, repoId, repoFullName, headSha }: PrBriefCard
                     tokensOut: ready.meta.tokens_out,
                   })}
             </div>
-            {ready.meta.stale && <div style={b.banner}>{t("stale")}</div>}
           </div>
         )}
       </Card>
