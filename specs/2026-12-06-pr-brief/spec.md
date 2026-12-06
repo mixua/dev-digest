@@ -44,7 +44,7 @@ They sit in separate places, and nothing turns them into risks or a reading orde
 | Stored PR intent (intent, in/out of scope). Never computed by the brief | `[reused: L03 intent]` | `missing` += `intent` |
 | Blast radius `summary` + caller file list | `[reused: HW04 blast summary]` | `missing` += `blast` (also when `degraded` with `no_data`/`flag_off`) |
 | Smart Diff role per file | `[reused: HW03 smart-diff roles]` | `missing` += `smart_diff_roles` |
-| PR files: path, additions, deletions | `[deterministic: GET /pulls/:id diff stats]` | `missing` += `diff_stats` |
+| PR files: path, additions, deletions, new-side changed line ranges (start–end, derived from hunk headers, e.g. `@@ -114,7 +114,8 @@` → 114–121; metadata only, never hunk bodies) | `[deterministic: GET /pulls/:id diff stats]` | `missing` += `diff_stats` |
 | PR description; linked issue title/body | `[deterministic: PR description / linked issue]` | `missing` += `pr_description` / `linked_issue` |
 | Attached spec documents | `[deterministic: Project Context specs]` | currently always absent → `missing` += `project_specs` |
 | Model output `{summary, risks[], review_focus[]}` | `[new: 1 LLM call — risk_brief]` | n/a |
@@ -56,7 +56,7 @@ If the input is over budget, content is truncated in this order, stopping once i
 3. linked issue;
 4. blast caller-file list.
 
-The facts (intent, blast summary, diff stats + roles) are never dropped. If the facts alone are still over budget, the diff-stats list is cut to the top **50** files by churn (additions + deletions), followed by the note "N more files omitted".
+The facts (intent, blast summary, diff stats + changed line ranges + roles) are never dropped. If the facts alone are still over budget, the diff-stats list is cut to the top **50** files by churn (additions + deletions), followed by the note "N more files omitted". The line ranges of omitted files are dropped with them.
 
 ## Acceptance criteria (EARS)
 
@@ -83,6 +83,8 @@ The facts (intent, blast summary, diff stats + roles) are never dropped. If the 
 - AC-18: WHEN a brief is saved, the system shall order risks high → medium → low, keeping model order within one severity. It shall keep at most 10 review-focus items in model order.   _(observable: saved arrays obey the ordering and cap)_
 - AC-19: WHEN a generation finishes, the system shall log one LLM call, the estimated and actual input tokens, the truncation flag, and each dropped item with its reason.   _(observable: structured log entry with these fields)_
 - AC-20: The system shall validate every brief endpoint response against the shared brief contract.   _(observable: route response schema = contract; contract test)_
+- AC-36: WHEN a brief is generated, the system shall include each PR file's new-side changed line ranges (start–end) in the model input and shall not include any hunk body lines.   _(observable: prompt test shows e.g. `114–121` for `@@ -114,7 +114,8 @@` and no `+`/`-`/context body lines)_
+- AC-37: IF a review-focus item's `line` falls outside every changed range of its file and that file has ranges, THEN the system shall replace the line with the start of the file's first changed range, keep the item, and record `line_clamped` in the trace. Items whose file has no ranges (e.g. blast-only files) shall keep the model's line.   _(observable: fixture with `line: 1` and range 114–121 → saved line 114 + `line_clamped` log; blast-only file keeps its line)_
 
 ### Display
 - AC-21: WHEN a brief is displayed, the system shall show, in this order:
@@ -116,7 +118,8 @@ The facts (intent, blast summary, diff stats + roles) are never dropped. If the 
 - PR files never persisted → `diff_stats` missing. Only blast files can pass validation → AC-12, AC-16
 - All model items dropped by validation → saved with empty lists and empty-state text → AC-16, AC-26
 - Model returns a path with a `./`, `a/` or `b/` prefix → normalised before matching → AC-16
-- Model returns a line beyond the file's length → accepted: no handling. No file contents reach the model or the validator; scrolling is best effort → AC-30
+- Model returns a line outside the file's changed ranges (e.g. line 1) → clamped to the start of the first changed range → AC-37
+- Model returns a line in a file without ranges (blast-only) → kept as-is. Scrolling is best effort → AC-30, AC-37
 - Huge PR (hundreds of files) → top-50-by-churn truncation → AC-14
 - PR description or issue contains prompt-injection text → treated as data → *Untrusted inputs*
 - New commits after generation → stale notice; no auto regeneration → AC-6, AC-7
@@ -200,3 +203,6 @@ It is rendered as text, never as HTML.
 
 ## Open questions
 None. All blocking questions were answered (Q1–Q5, Q7 → A; Q6 → C, keeping only the skeleton and the `brief.json` labels), and the listed defaults were accepted.
+
+## Changelog
+- 2026-12-06 amend: changed line ranges input (AC-36, AC-37).
