@@ -49,7 +49,18 @@ Tests: BI `server/test/brief-input.test.ts` · BV `brief-validate.test.ts` · BS
 | 36 | T2/T4 | BI ranges `114–121`, no `@@`/body | 9c34d0d | PASS |
 | 37 | T3/T4 | BV line 1 → 114 clamp; BS log `clamped` | 9c34d0d | PASS |
 
-**Summary: 37 / 37 PASS · 0 PARTIAL · 0 MISSING.**
+### Amend 2 (P3) — scoped re-verification
+
+| AC | Task | Test | Commit | Status |
+|---|---|---|---|---|
+| 28 (narrowed: in-diff focus → `?tab=diff&file&line`) | T8 | CARD "ready renders … focus link" | e7f3217 | PASS |
+| 38 | T8 | CARD "risk row toggles explanation with aria-expanded"; live: Enter → `aria-expanded=true` | e7f3217 | PASS |
+| 39 | T8 | CARD "risk ref in diff links to the diff tab without line"; live href without `line` | e7f3217 | PASS |
+| 40 | T8 | CARD "not-in-diff focus item and risk ref show label and GitHub blob link" (`rel="noopener noreferrer"`) | e7f3217 | PASS |
+
+T8 cosmetics (pr-self-review): stable list keys ✔ · `Intl.NumberFormat` cost ✔ · unique diff line ids with path ✔ · FileCard/DiffGroup re-open on focus change ✔ (e7f3217); server: `import type` in routes, model schema reuses `ReviewFocusItem` ✔ (168348f).
+
+**Summary: 40 / 40 PASS · 0 PARTIAL · 0 MISSING.**
 
 ¹ Accepted deviation (plan Q4): the pre-existing IntentCard computes intent on first Overview open; the brief itself never calls the model on load and never computes intent.
 
