@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import type { LineRange } from './input.js';
-import { Risk, type RiskSeverity, type ReviewFocusItem } from '@devdigest/shared';
+import { Risk, ReviewFocusItem, type RiskSeverity } from '@devdigest/shared';
 
 // Model output; `line` is loose so a bad line drops one item, not the whole call.
 export const BriefModelOutput = z.object({
   summary: z.string(),
   risks: z.array(Risk),
-  review_focus: z.array(z.object({ file: z.string(), line: z.number(), reason: z.string() })),
+  review_focus: z.array(ReviewFocusItem.extend({ line: z.number() })),
 });
 export type BriefModelOutput = z.infer<typeof BriefModelOutput>;
 

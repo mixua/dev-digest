@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { BriefResponse } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
@@ -29,7 +29,7 @@ export default async function briefRoutes(appBase: FastifyInstance) {
         rateLimit: {
           max: 10,
           timeWindow: '1 minute',
-          keyGenerator: async (req: import('fastify').FastifyRequest) =>
+          keyGenerator: async (req: FastifyRequest) =>
             (await getContext(app.container, req)).workspaceId,
         },
       },
