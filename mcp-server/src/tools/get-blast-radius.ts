@@ -1,56 +1,71 @@
 /**
- * devdigest_get_blast_radius — STUB tool.
+ * devdigest_get_blast_radius — what else a PR may affect, from the repo index.
  *
- * Accepted inputs are intentionally ignored. The handler never throws and
- * makes no HTTP calls. Returns a well-formed non-error result so the calling
- * agent treats the stub as a known limitation rather than a failure.
+ * Layer: presentation/transport. Thin — Zod-validate → resolve → fetch → shape.
+ * Degraded index is a warning in the payload, NOT an isError result.
  */
 
 import { z } from 'zod';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { toolOk } from '../format.js';
-
-// ---------------------------------------------------------------------------
-// Input schema — fields are accepted but ignored (STUB)
-// ---------------------------------------------------------------------------
+import { ApiError, type DevDigestClient } from '../http/client.js';
+import type { resolvePullId } from '../core/resolve.js';
+import type { shapeBlast } from '../core/blast.js';
+import { toolOk, toolError } from '../format.js';
 
 const inputSchema = {
   repo: z
     .string()
-    .optional()
-    .describe("(Accepted but ignored — stub.) Repository as 'owner/name'."),
+    .describe(
+      "Repository as 'owner/name' (e.g. 'octocat/hello'), or just the name if unambiguous.",
+    ),
   pr: z
     .number()
     .int()
-    .optional()
-    .describe('(Accepted but ignored — stub.) Pull request number.'),
+    .describe('Pull request number (e.g. 42).'),
 };
 
-// ---------------------------------------------------------------------------
-// Registration
-// ---------------------------------------------------------------------------
+export type GetBlastRadiusDeps = {
+  resolvePullId: typeof resolvePullId;
+  shapeBlast: typeof shapeBlast;
+};
 
-export function registerGetBlastRadius(server: McpServer): void {
+export function registerGetBlastRadius(
+  server: McpServer,
+  client: DevDigestClient,
+  deps: GetBlastRadiusDeps,
+): void {
   server.registerTool(
     'devdigest_get_blast_radius',
     {
       description:
-        "STUB — not yet implemented. Intended to map which files and symbols a PR's changes affect. Returns a placeholder, not real data. Do not rely on its output and do not block your report on it — note the limitation and continue.",
+        "Use to see what else a PR may affect: changed symbols, their callers (file:line), and impacted HTTP endpoints/crons, from the precomputed repo index. No LLM, read-only. Args: repo ('owner/name') and pr (PR number). Returns summary, degraded/reason, and downstream: symbol → callers file:line → endpoints/crons.",
       inputSchema,
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
         idempotentHint: true,
-        openWorldHint: true,
+        openWorldHint: false,
       },
     },
-    // Handler: no I/O, never throws — returns a fixed non-error payload
-    (_args) => {
-      return toolOk({
-        status: 'not_implemented',
-        message:
-          'Blast radius not yet available — proceed without it, note the limitation.',
-      });
+    async ({ repo, pr }) => {
+      try {
+        const resolved = await deps.resolvePullId(client, repo, pr);
+        if ('error' in resolved) {
+          return toolError(resolved.error);
+        }
+        const blast = await client.getBlast(resolved.pullId);
+        return toolOk(deps.shapeBlast(blast, { repo, pr, repoId: resolved.repoId }));
+      } catch (err) {
+        if (err instanceof ApiError && err.status === 404) {
+          return toolError(
+            `PR #${pr} not found in DevDigest; list PRs via GitHub MCP / gh pr list, sync the repo in DevDigest, then retry.`,
+          );
+        }
+        const message = err instanceof Error ? err.message : String(err);
+        return toolError(
+          `DevDigest API error: ${message}. Ensure the API is running at http://localhost:3001 (run ./scripts/dev.sh).`,
+        );
+      }
     },
   );
 }

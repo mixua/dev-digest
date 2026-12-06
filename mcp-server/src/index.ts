@@ -27,6 +27,7 @@ import { registerRunAgentOnPr } from './tools/run-agent-on-pr.js';
 import { registerGetBlastRadius } from './tools/get-blast-radius.js';
 
 import { resolveRepoId, resolvePullId } from './core/resolve.js';
+import { shapeBlast } from './core/blast.js';
 import { pickReview, shapeFindings } from './core/findings.js';
 import { runReviewAndWait } from './core/run-review.js';
 
@@ -34,10 +35,13 @@ async function main(): Promise<void> {
   log.info('DevDigest MCP server starting', { apiUrl: config.apiUrl });
 
   // Build the MCP server
-  const server = new McpServer({
-    name: 'devdigest',
-    version: '0.1.0',
-  });
+  const server = new McpServer(
+    { name: 'devdigest', version: '0.1.0' },
+    {
+      instructions:
+        "DevDigest tools review PRs and read repo intelligence. For 'what else does this PR affect' / blast radius / impact map questions, call devdigest_get_blast_radius.",
+    },
+  );
 
   // Construct the HTTP client (single instance shared by all tools)
   const client = createClient();
@@ -60,7 +64,7 @@ async function main(): Promise<void> {
     shapeFindings,
   });
 
-  registerGetBlastRadius(server);
+  registerGetBlastRadius(server, client, { resolvePullId, shapeBlast });
 
   // Connect the stdio transport — exactly once
   const transport = new StdioServerTransport();
