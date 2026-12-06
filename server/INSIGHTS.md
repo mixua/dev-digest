@@ -29,6 +29,9 @@ so the next agent/session doesn't relearn it. Append-only — see the
 - **2026-12-06** — `RunLogger` is message-first and has no `warn`: `info(msg, data?)`, `error(msg, data?)` (+ `tool`/`result`). `runLog.info({ prId }, "msg")` gives TS2345 and `runLog.warn(...)` gives TS2339 — use `runLog.info("msg", { prId })` for non-fatal advisories. Evidence: `server/src/platform/run-logger.ts:55,65`.
 - **2026-12-06** — Editing `vendor/shared/contracts/platform.ts` with an AI edit tool can swap ASCII `'` string delimiters for curly quotes, causing TS1127 "Invalid character" that fails typecheck in server AND reviewer-core. Curly apostrophes INSIDE the string (e.g. line 55) are fine; check `git diff` for changed delimiters. Evidence: `server/src/vendor/shared/contracts/platform.ts:55`.
 
+- **2026-12-06** — In a git worktree, `DEVDIGEST_CLONE_DIR=./clones` resolves against the worktree's `server/` (no clones there), so `POST /repos/:id/resync` "succeeds" (job `done` in ~10 ms) while `git.sync` failed and the `IndexResult` is swallowed — index stays stale. Set an absolute `DEVDIGEST_CLONE_DIR` (main checkout's `server/clones`) in the worktree `.env`. Evidence: `server/src/platform/config.ts:93-95`, `server/src/modules/repo-intel/service.ts:150-161`.
+- **2026-12-06** — `POST /repos/:id/poll` syncs PR metadata only; a PR's changed files are persisted when its detail `GET /pulls/:id` is first fetched. Until then `getPrFiles` is empty, so `/pulls/:id/blast` returns `degraded: no_data` (MCP callers hit this if nobody opened the PR). Evidence: `server/src/modules/pulls/routes.ts:208`, `server/src/modules/blast/service.ts`.
+
 ## Session Notes
 
 ## Open Questions

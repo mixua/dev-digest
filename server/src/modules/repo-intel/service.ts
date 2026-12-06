@@ -260,6 +260,7 @@ export class RepoIntelService implements RepoIntel {
     const callerRows: BlastCallerRow[] = [];
     const endpoints = new Set<string>();
     const callerSeen = new Set<string>();
+    const fallbackCount = new Map<string, number>();
 
     for (const sym of changedSymbols) {
       let refs;
@@ -274,6 +275,10 @@ export class RepoIntelService implements RepoIntel {
         const callerName = enclosingSymbolName(allSymbols, r.fromPath, r.line);
         const key = `${r.fromPath}|${callerName}|${sym.name}`;
         if (callerSeen.has(key)) continue;
+        // Same per-symbol cap as the persistent path.
+        const n = fallbackCount.get(sym.name) ?? 0;
+        if (n >= MAX_CALLERS_PER_SYMBOL) break;
+        fallbackCount.set(sym.name, n + 1);
         callerSeen.add(key);
         callerRows.push({
           file: r.fromPath,
@@ -371,9 +376,20 @@ export class RepoIntelService implements RepoIntel {
     }
     callers.sort((a, b) => b.rank - a.rank);
 
+    // Cap per changed symbol (not total), keeping the top-ranked rows.
+    const perSymbol = new Map<string, number>();
+    const cappedCallers = callers.filter((c) => {
+      const n = perSymbol.get(c.viaSymbol) ?? 0;
+      if (n >= MAX_CALLERS_PER_SYMBOL) return false;
+      perSymbol.set(c.viaSymbol, n + 1);
+      return true;
+    });
+
     // Precomputed facts per caller file (endpoints + crons), so consumers can
     // attribute them to the changed symbol whose callers live in that file.
-    const facts = await this.repo.getFileFacts(repoId, callerFiles);
+    const facts = await this.repo.getFileFacts(repoId, [
+      ...new Set(cappedCallers.map((c) => c.file)),
+    ]);
     const endpoints = new Set<string>();
     const factsByFile: Record<string, { endpoints: string[]; crons: string[] }> = {};
     for (const f of facts) {
@@ -383,7 +399,7 @@ export class RepoIntelService implements RepoIntel {
 
     return {
       changedSymbols,
-      callers: callers.slice(0, MAX_CALLERS_PER_SYMBOL),
+      callers: cappedCallers,
       impactedEndpoints: [...endpoints],
       factsByFile,
       degraded: false,
