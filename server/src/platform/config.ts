@@ -114,7 +114,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     logLevel: parsed.LOG_LEVEL ?? (parsed.NODE_ENV === 'test' ? 'silent' : 'info'),
     webOrigin: `http://localhost:${parsed.WEB_PORT}`,
     embeddingsEnabled: parsed.EMBEDDINGS_ENABLED === 'true',
-    repoIntelEnabled: parsed.REPO_INTEL_ENABLED !== 'false',
+    // opt-in: repo-intel indexing is expensive on large repos
+    repoIntelEnabled: parsed.REPO_INTEL_ENABLED === 'true',
     externalFetchEnabled: parsed.EXTERNAL_FETCH_ENABLED !== 'false',
   };
 }
