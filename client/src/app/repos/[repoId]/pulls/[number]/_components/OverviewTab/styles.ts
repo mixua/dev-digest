@@ -26,6 +26,9 @@ export const brief = {
   sev: { fontSize: 12, fontWeight: 700 } satisfies CSSProperties,
   refs: { fontFamily: "var(--font-mono, monospace)", fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
   mono: { fontFamily: "var(--font-mono, monospace)", fontSize: 13, color: "var(--text-secondary)" } satisfies CSSProperties,
+  riskBtn: {
+    background: "none", border: 0, padding: 0, font: "inherit", color: "inherit", cursor: "pointer", textAlign: "left",
+  } satisfies CSSProperties,
   banner: {
     display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "8px 12px",
     borderRadius: 8, fontSize: 13, color: "var(--warn)", background: "var(--warn-bg)",

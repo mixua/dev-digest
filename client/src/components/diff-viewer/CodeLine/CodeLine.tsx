@@ -54,7 +54,7 @@ export function CodeLine({
   return (
     <div
       ref={rowRef}
-      id={ln.newNo != null ? `diff-line-${ln.newNo}` : undefined}
+      id={ln.newNo != null ? `diff-line-${encodeURIComponent(path)}-${ln.newNo}` : undefined}
       data-line={ln.newNo ?? undefined}
       style={cs.rowWrap}
       onMouseEnter={() => setHover(true)}

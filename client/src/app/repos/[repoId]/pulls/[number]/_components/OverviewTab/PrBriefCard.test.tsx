@@ -29,8 +29,8 @@ const READY: BriefResponse = {
     blast: null,
     risks: {
       risks: [
-        { kind: "k", title: "Low one", explanation: "", severity: "low", file_refs: ["a.ts"] },
-        { kind: "k", title: "High one", explanation: "", severity: "high", file_refs: ["src/b.ts"] },
+        { kind: "k", title: "Low one", explanation: "Low why", severity: "low", file_refs: ["a.ts"] },
+        { kind: "k", title: "High one", explanation: "High why", severity: "high", file_refs: ["src/b.ts"] },
       ],
     },
     review_focus: [{ file: "src/a b.ts", line: 12, reason: "core change" }],
@@ -53,7 +53,7 @@ function renderCard(data: BriefResponse, gen: Record<string, unknown> = {}) {
   mocks.gen.mockReturnValue({ mutate: mocks.mutate, isPending: false, isError: false, ...gen });
   return render(
     <NextIntlClientProvider locale="en" messages={{ brief: messages }}>
-      <PrBriefCard prId="1" repoId="r1" repoFullName="acme/app" headSha="abc" />
+      <PrBriefCard prId="1" repoId="r1" repoFullName="acme/app" headSha="abc" changedFiles={["src/a b.ts", "src/b.ts"]} />
     </NextIntlClientProvider>,
   );
 }
@@ -88,6 +88,37 @@ describe("PrBriefCard", () => {
     expect(link).toHaveAttribute("href", "/repos/r1/pulls/7?tab=diff&file=src%2Fa+b.ts&line=12");
     expect(screen.getByText("Data unavailable: blast radius")).toBeInTheDocument();
     expect(screen.getByText("No prior PRs overlap these files.")).toBeInTheDocument();
+  });
+
+  it("risk row toggles explanation with aria-expanded (click and Enter/Space native)", () => {
+    renderCard(READY);
+    const row = screen.getByRole("button", { name: /High one/ });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("High why")).not.toBeInTheDocument();
+    fireEvent.click(row);
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("High why")).toBeInTheDocument();
+    fireEvent.click(row);
+    expect(screen.queryByText("High why")).not.toBeInTheDocument();
+  });
+
+  it("risk ref in diff links to the diff tab without line", () => {
+    renderCard(READY);
+    const href = screen.getByRole("link", { name: "src/b.ts" }).getAttribute("href")!;
+    expect(href).toContain("tab=diff&file=src%2Fb.ts");
+    expect(href).not.toContain("line=");
+  });
+
+  it("not-in-diff focus item and risk ref show label and GitHub blob link", () => {
+    renderCard({
+      ...READY,
+      brief: { ...READY.brief, review_focus: [{ file: "lib/caller.ts", line: 3, reason: "r" }] },
+    } as BriefResponse);
+    expect(screen.getAllByText("File not in this PR's diff")).toHaveLength(2);
+    const focus = screen.getByRole("link", { name: "lib/caller.ts:3" });
+    expect(focus).toHaveAttribute("href", "https://github.com/acme/app/blob/abc/lib/caller.ts");
+    expect(focus).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.getByRole("link", { name: "a.ts" })).toHaveAttribute("href", "https://github.com/acme/app/blob/abc/a.ts");
   });
 
   it("empty states", () => {

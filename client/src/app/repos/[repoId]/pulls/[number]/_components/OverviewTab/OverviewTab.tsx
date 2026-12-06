@@ -12,14 +12,15 @@ interface OverviewTabProps {
   repoId: string;
   repoFullName: string | null;
   headSha: string | null | undefined;
+  changedFiles: string[];
 }
 
-export function OverviewTab({ prBody, prId, repoId, repoFullName, headSha }: OverviewTabProps) {
+export function OverviewTab({ prBody, prId, repoId, repoFullName, headSha, changedFiles }: OverviewTabProps) {
   const t = useTranslations("prReview");
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       {prId && (
-        <PrBriefCard prId={prId} repoId={repoId} repoFullName={repoFullName} headSha={headSha} />
+        <PrBriefCard prId={prId} repoId={repoId} repoFullName={repoFullName} headSha={headSha} changedFiles={changedFiles} />
       )}
       {prBody && (
         <section>

@@ -26,6 +26,9 @@ export function DiffGroup({
   children: ReactNode;
 }) {
   const [open, setOpen] = React.useState(!!hasFocus || !COLLAPSED_ROLES.includes(role));
+  React.useEffect(() => {
+    if (hasFocus) setOpen(true);
+  }, [hasFocus]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <button

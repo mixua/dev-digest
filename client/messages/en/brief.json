@@ -30,6 +30,7 @@
   "stale": "New commits since this brief",
   "reviewFocusTitle": "Review focus",
   "noFocus": "No focus suggested",
+  "notInDiff": "File not in this PR's diff",
   "missing": "Data unavailable: {items}",
   "missingItem": {
     "intent": "intent",

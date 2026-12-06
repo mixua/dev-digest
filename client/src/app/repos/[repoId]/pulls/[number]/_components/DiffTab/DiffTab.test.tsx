@@ -80,7 +80,7 @@ describe("DiffTab smart diff", () => {
     nav.params = new URLSearchParams("tab=diff&file=pnpm-lock.yaml&line=1");
     renderTab();
     expect(screen.getByText("pnpm-lock.yaml")).toBeInTheDocument();
-    expect(document.getElementById("diff-line-1")).toHaveAttribute("data-line", "1");
+    expect(document.getElementById("diff-line-pnpm-lock.yaml-1")).toHaveAttribute("data-line", "1");
     expect(scroll).toHaveBeenCalledWith({ block: "center" });
   });
 });
