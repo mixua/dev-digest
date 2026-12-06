@@ -8,12 +8,14 @@ import { githubBlobUrl } from "@/lib/github-urls";
 import { blast as s } from "./styles";
 
 interface BlastSymbolRowProps {
+  /** Skip the per-row empty text when the card already shows the aggregate one. */
+  hideEmpty?: boolean;
   impact: DownstreamImpact;
   repoFullName: string | null;
   headSha: string | null | undefined;
 }
 
-export function BlastSymbolRow({ impact, repoFullName, headSha }: BlastSymbolRowProps) {
+export function BlastSymbolRow({ impact, repoFullName, headSha, hideEmpty }: BlastSymbolRowProps) {
   const t = useTranslations("blast");
   const [open, setOpen] = useState(true);
   const Chevron = open ? Icon.ChevronDown : Icon.ChevronRight;
@@ -37,7 +39,7 @@ export function BlastSymbolRow({ impact, repoFullName, headSha }: BlastSymbolRow
       {open && (
         <>
           {impact.callers.length === 0 ? (
-            <p style={{ ...s.muted, margin: "6px 0 0 22px" }}>{t("noCallers")}</p>
+            hideEmpty ? null : <p style={{ ...s.muted, margin: "6px 0 0 22px" }}>{t("noCallers")}</p>
           ) : (
             <ul style={s.callers}>
               {impact.callers.map((c) => {

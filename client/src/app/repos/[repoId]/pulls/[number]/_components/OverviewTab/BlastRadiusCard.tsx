@@ -38,7 +38,7 @@ export function BlastRadiusCard({ prId, repoId, repoFullName, headSha }: BlastRa
   const stats = data ? blastStats(data) : null;
 
   return (
-    <Card pad style={{ marginBottom: 0 }}>
+    <Card pad style={{ marginBottom: 0 }} aria-busy={isLoading}>
       <SectionLabel icon="Zap">{t("sectionLabel")}</SectionLabel>
 
       {isLoading && (
@@ -49,7 +49,7 @@ export function BlastRadiusCard({ prId, repoId, repoFullName, headSha }: BlastRa
         </div>
       )}
 
-      {isError && !isLoading && <p style={s.muted}>{t("error")}</p>}
+      {isError && !isLoading && <p role="alert" style={s.muted}>{t("error")}</p>}
 
       {!isLoading && !isError && data && stats && (
         <>
@@ -86,8 +86,14 @@ export function BlastRadiusCard({ prId, repoId, repoFullName, headSha }: BlastRa
           )}
           {data.downstream.length > 0 && (
             <ul style={s.rows}>
-              {data.downstream.map((d) => (
-                <BlastSymbolRow key={d.symbol} impact={d} repoFullName={repoFullName} headSha={headSha} />
+              {data.downstream.map((d, i) => (
+                <BlastSymbolRow
+                  key={`${d.symbol}|${i}`}
+                  impact={d}
+                  repoFullName={repoFullName}
+                  headSha={headSha}
+                  hideEmpty={stats.callers === 0}
+                />
               ))}
             </ul>
           )}
