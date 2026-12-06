@@ -2,7 +2,7 @@
    Mirrors SkillsTab's attach/reorder UX (whole-set replace on save, order = index).
 
    R-7 repo-selection: agents are workspace-scoped, not repo-scoped. We use
-   useRepos() and default to the first repo. If the workspace has no repos,
+   the active repo (sidebar selection). If the workspace has no repos,
    the tab shows a prompt. This is the simplest approach the editor gives us
    (the editor has no repo in its own props). */
 "use client";
@@ -18,7 +18,7 @@ import {
 } from "@devdigest/ui";
 import type { DiscoveredDocument } from "@devdigest/shared";
 import { useProjectContext, useSetAgentDocs, useDocument } from "@/lib/hooks/projectContext";
-import { useRepos } from "@/lib/hooks/core";
+import { useActiveRepo } from "@/lib/repo-context";
 
 const BUCKET_COLOR: Record<string, string> = {
   specs: "var(--accent)",
@@ -107,8 +107,9 @@ export function ContextTab({ agentId, contextDocPaths }: { agentId: string; cont
   const t = useTranslations("agents");
 
   // R-7: use first available repo
-  const { data: repos, isLoading: reposLoading } = useRepos();
-  const repoId = repos && repos.length > 0 ? (repos[0]?.id ?? null) : null;
+  // Active repo (sidebar selection), not the first repo in the list.
+  const { repoId, reposLoaded } = useActiveRepo();
+  const reposLoading = !reposLoaded;
 
   const {
     data,
