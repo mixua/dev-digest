@@ -16,7 +16,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { assertInsideClone, assertInsideCloneForWrite } from './path-guard.js';
+import { assertDocPath, assertInsideClone, assertInsideCloneForWrite } from './path-guard.js';
 import { ValidationError } from '../../platform/errors.js';
 
 // ---------------------------------------------------------------------------
@@ -180,5 +180,17 @@ describe('assertInsideCloneForWrite (write)', () => {
     await expect(
       assertInsideCloneForWrite(root, 'leaked/new.md'),
     ).rejects.toBeInstanceOf(ValidationError);
+  });
+});
+
+describe('assertDocPath forbidden chars', () => {
+  it.each(['docs/a"b.md', "docs/a'b.md", 'docs/a`b.md', 'docs/a<b.md', 'docs/a>b.md', 'docs/a\nb.md', 'docs/a\u0007b.md'])(
+    'rejects %j',
+    (p) => {
+      expect(() => assertDocPath(p)).toThrow(ValidationError);
+    },
+  );
+  it('accepts a normal path', () => {
+    expect(() => assertDocPath('docs/a-b_c.md')).not.toThrow();
   });
 });

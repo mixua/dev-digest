@@ -219,3 +219,26 @@ describe('doc-path policy and symlink safety', () => {
     await expect(fs.access(target)).rejects.toThrow();
   });
 });
+
+describe('symlink target re-validated against doc policy', () => {
+  it('rejects md symlinks to non-md / hidden targets, allows md -> md', async () => {
+    const root = await makeTmpDir();
+    await fs.mkdir(path.join(root, 'docs'));
+    await fs.mkdir(path.join(root, '.git'));
+    await fs.mkdir(path.join(root, 'src'));
+    await fs.writeFile(path.join(root, '.env'), 'SECRET=1');
+    await fs.writeFile(path.join(root, '.git/config'), 'x');
+    await fs.writeFile(path.join(root, 'src/x.ts'), 'x');
+    await fs.writeFile(path.join(root, 'docs/real.md'), 'hello');
+    await fs.symlink('../.env', path.join(root, 'docs/a.md'));
+    await fs.symlink('../.git/config', path.join(root, 'docs/g.md'));
+    await fs.symlink('../src/x.ts', path.join(root, 'docs/t.md'));
+    await fs.symlink('real.md', path.join(root, 'docs/b.md'));
+    const git = makeGit(root);
+    for (const f of ['docs/a.md', 'docs/g.md', 'docs/t.md']) {
+      await expect(readDocument(git, REPO_REF, f)).rejects.toBeInstanceOf(ValidationError);
+      await expect(writeDocument(git, REPO_REF, f, 'pwn')).rejects.toBeInstanceOf(ValidationError);
+    }
+    expect(await readDocument(git, REPO_REF, 'docs/b.md')).toBe('hello');
+  });
+});

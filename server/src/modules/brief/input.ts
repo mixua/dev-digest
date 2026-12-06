@@ -121,7 +121,7 @@ function render(f: BriefFacts, o: Opts): string {
     parts.push(`## Linked Issue\n${wrapUntrusted('linked_issue', text)}`);
   }
   if (o.specs && f.specs.length) {
-    parts.push(`## Project specs\n${f.specs.map((s) => wrapUntrusted(`project_specs: ${s.path}`, s.text)).join('\n\n')}`);
+    parts.push(`## Project specs\n${f.specs.map((s) => wrapUntrusted(`project_specs: ${s.path.replace(/[^\w./-]/g, '_')}`, s.text)).join('\n\n')}`);
   }
   return parts.join('\n\n');
 }

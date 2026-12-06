@@ -23,6 +23,12 @@ import {
   assertInsideCloneForWrite,
 } from './path-guard.js';
 
+/** Re-apply the doc policy to the symlink-resolved path (blocks `a.md` -> `.env`). */
+async function assertRealDocPath(cloneRoot: string, realPath: string): Promise<void> {
+  const realRoot = await fs.realpath(cloneRoot);
+  assertDocPath(path.relative(realRoot, realPath));
+}
+
 /**
  * Read a text file from the clone working tree.
  *
@@ -48,6 +54,7 @@ export async function readDocument(
   // target). A missing file will throw with an ENOENT-based ValidationError so
   // callers can distinguish "guard violation" (400) from "file missing" (skip).
   const validatedPath = await assertInsideClone(cloneRoot, filePath);
+  await assertRealDocPath(cloneRoot, validatedPath);
 
   return fs.readFile(validatedPath, 'utf8');
 }
@@ -86,6 +93,7 @@ export async function writeDocument(
   // does not yet exist — this allows brand-new files while blocking symlinked
   // parents that point outside the clone root.
   const validatedPath = await assertInsideCloneForWrite(cloneRoot, filePath);
+  await assertRealDocPath(cloneRoot, validatedPath);
 
   // Verify the parent directory exists; fs.writeFile would throw ENOENT
   // anyway, but we provide an explicit message so callers can surface a

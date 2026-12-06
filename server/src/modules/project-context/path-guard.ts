@@ -104,6 +104,10 @@ export async function assertInsideCloneForWrite(
  * String-only; throws ValidationError.
  */
 export function assertDocPath(relPath: string): void {
+  // eslint-disable-next-line no-control-regex
+  if (/["'`<>\u0000-\u001f\u007f]/.test(relPath)) {
+    throw new ValidationError('Document path contains forbidden characters');
+  }
   rejectDangerousRelPath(relPath);
   const segments = path.normalize(relPath).split(path.sep);
   const dirs = segments.slice(0, -1);
