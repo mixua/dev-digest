@@ -2,6 +2,7 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
+import { useSearchParams } from "next/navigation";
 import { SectionLabel, Button } from "@devdigest/ui";
 import { DiffViewer, type DiffCommentApi, type DiffGroupLabels } from "@/components/diff-viewer";
 import { usePrComments, useCreatePrComment, useSmartDiff, usePrReviews, useFindingAction } from "@/lib/hooks/reviews";
@@ -18,6 +19,11 @@ interface DiffTabProps {
 
 export function DiffTab({ prId, files, canComment }: DiffTabProps) {
   const t = useTranslations("prReview");
+  // Deep-link: ?file=<path>&line=<n> (survives reload since it lives in the URL).
+  const search = useSearchParams();
+  const focusFile = search.get("file") ?? undefined;
+  const lineNo = Number(search.get("line"));
+  const focusLine = Number.isInteger(lineNo) && lineNo >= 1 ? lineNo : undefined;
   const { data: comments } = usePrComments(prId);
   const create = useCreatePrComment(prId);
   const smart = useSmartDiff(prId);
@@ -116,6 +122,8 @@ export function DiffTab({ prId, files, canComment }: DiffTabProps) {
         commenting={commenting}
         groups={showGroups ? groups : undefined}
         groupLabels={groupLabels}
+        focusFile={focusFile}
+        focusLine={focusLine}
         findingsByPath={findingsByPath}
         findingsDotLabel={t("smartDiff.findingsDot")}
         findingsOutsideTitle={t("smartDiff.findingsOutsidePatch")}

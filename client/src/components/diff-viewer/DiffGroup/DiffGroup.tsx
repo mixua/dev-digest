@@ -13,6 +13,7 @@ export function DiffGroup({
   hint,
   filesLabel,
   findingFiles,
+  hasFocus,
   children,
 }: {
   role: string;
@@ -20,9 +21,11 @@ export function DiffGroup({
   hint: string;
   filesLabel: string;
   findingFiles: number;
+  /** Contains the deep-linked file: start open even if the role is collapsed by default. */
+  hasFocus?: boolean;
   children: ReactNode;
 }) {
-  const [open, setOpen] = React.useState(!COLLAPSED_ROLES.includes(role));
+  const [open, setOpen] = React.useState(!!hasFocus || !COLLAPSED_ROLES.includes(role));
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
       <button

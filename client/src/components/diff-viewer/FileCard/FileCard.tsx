@@ -41,6 +41,8 @@ export function FileCard({
   renderFinding,
   findingsDotLabel,
   findingsOutsideTitle,
+  focusFile,
+  focusLine,
 }: {
   file: PrFile;
   commenting?: DiffCommentApi;
@@ -48,10 +50,13 @@ export function FileCard({
   renderFinding?: (f: FindingRecord) => ReactNode;
   findingsDotLabel?: string;
   findingsOutsideTitle?: string;
+  focusFile?: string;
+  focusLine?: number;
 }) {
   const t = useTranslations("shell");
+  const isFocus = !!focusFile && file.path === focusFile;
   const [open, setOpen] = React.useState(
-    (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
+    isFocus || (file.additions ?? 0) + (file.deletions ?? 0) <= AUTO_EXPAND_MAX_LINES
   );
   const lines = React.useMemo(() => parsePatch(file.patch), [file.patch]);
 
@@ -116,6 +121,7 @@ export function FileCard({
                 commenting={commenting}
                 findings={byKey.get(`RIGHT:${ln.newNo}`)}
                 renderFinding={renderFinding}
+                focused={isFocus && focusLine != null && ln.newNo === focusLine}
               />
             ))
           )}
