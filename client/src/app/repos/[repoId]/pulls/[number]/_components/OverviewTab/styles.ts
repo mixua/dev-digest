@@ -19,6 +19,19 @@ export const s = {
   } satisfies CSSProperties,
 } as const;
 
+export const brief = {
+  list: { display: "flex", flexDirection: "column", gap: 8, listStyle: "none", margin: 0, padding: 0 } satisfies CSSProperties,
+  muted: { fontSize: 13, color: "var(--text-muted)", margin: 0 } satisfies CSSProperties,
+  summary: { fontSize: 14, color: "var(--text-secondary)", margin: 0, lineHeight: 1.6 } satisfies CSSProperties,
+  sev: { fontSize: 12, fontWeight: 700 } satisfies CSSProperties,
+  refs: { fontFamily: "var(--font-mono, monospace)", fontSize: 12, color: "var(--text-muted)" } satisfies CSSProperties,
+  mono: { fontFamily: "var(--font-mono, monospace)", fontSize: 13, color: "var(--text-secondary)" } satisfies CSSProperties,
+  banner: {
+    display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "8px 12px",
+    borderRadius: 8, fontSize: 13, color: "var(--warn)", background: "var(--warn-bg)",
+  } satisfies CSSProperties,
+} as const;
+
 export const blast = {
   stats: {
     display: "flex",

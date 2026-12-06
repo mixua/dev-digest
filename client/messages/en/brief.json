@@ -15,5 +15,33 @@
     "blame": "blame",
     "noHistory": "No history available for this line.",
     "noCommits": "No commits found for this line."
-  }
+  },
+  "title": "PR brief",
+  "generate": "Generate brief",
+  "regenerate": "Regenerate brief",
+  "generating": "Generating brief…",
+  "riskAreas": "Risk areas",
+  "reviewFocus": "Review focus — read these first ({count})",
+  "severity": {
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low"
+  },
+  "stale": "This brief is for an older commit. Regenerate to refresh it.",
+  "missing": "Data unavailable: {items}",
+  "missingItem": {
+    "intent": "intent",
+    "blast": "blast radius",
+    "smart_diff_roles": "diff grouping",
+    "diff_stats": "diff stats",
+    "pr_description": "PR description",
+    "linked_issue": "linked issue",
+    "project_specs": "project specs"
+  },
+  "cost": "{cost} · {tokensIn}→{tokensOut}",
+  "tokens": "{tokensIn}→{tokensOut}",
+  "retry": "Retry",
+  "error": "Could not generate the brief.",
+  "modelNotConfigured": "No model is configured. Set one up in Settings.",
+  "rateLimited": "Too many requests. Try again in a moment."
 }
