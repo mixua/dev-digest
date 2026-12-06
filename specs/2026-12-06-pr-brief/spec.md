@@ -21,7 +21,6 @@ They sit in separate places, and nothing turns them into risks or a reading orde
 - Non-goal: sending diff hunks or file contents to the model.
 - Non-goal: Graph view, Prior PRs / PR history content (`history` stays empty).
 - Non-goal: changes to the Agent runs tab.
-- Non-goal: the Project Context Folder. It is not ported, so attached specs are always reported missing.
 - Non-goal: an embedded verdict/score ring in the brief. The page-level VerdictBanner is untouched.
 - Non-goal: a workflow-retro inside the product.
 - Non-goal: regenerating automatically when the head SHA changes.
@@ -43,12 +42,12 @@ They sit in separate places, and nothing turns them into risks or a reading orde
 | Smart Diff role per file | `[reused: HW03 smart-diff roles]` | `missing` += `smart_diff_roles` |
 | PR files: path, additions, deletions, new-side changed line ranges (start–end, derived from hunk headers, e.g. `@@ -114,7 +114,8 @@` → 114–121; metadata only, never hunk bodies) | `[deterministic: GET /pulls/:id diff stats]` | `missing` += `diff_stats` |
 | PR description; linked issue title/body | `[deterministic: PR description / linked issue]` | `missing` += `pr_description` / `linked_issue` |
-| Attached spec documents | `[deterministic: Project Context specs]` | currently always absent → `missing` += `project_specs` |
+| Attached spec documents: deduplicated union of `context_doc_paths` from every enabled agent in the workspace and the enabled skills linked to them, in agent order. Each is read from the repo clone through the path-guarded project-context document reader; unreadable paths are skipped | `[deterministic: Project Context specs]` | union empty or no document readable → `missing` += `project_specs` |
 | Model output `{summary, risks[], review_focus[]}` | `[new: 1 LLM call — risk_brief]` | n/a |
 
 **Input budget:** the model input is **≤ 8,000 input tokens**. It is estimated as total prompt characters ÷ 4.
 If the input is over budget, content is truncated in this order, stopping once it fits:
-1. attached specs;
+1. attached specs (whole documents dropped from the end of the list, then the last remaining one is cut);
 2. PR description;
 3. linked issue;
 4. blast caller-file list.
@@ -71,7 +70,7 @@ The facts (intent, blast summary, diff stats + changed line ranges + roles) are 
 - AC-9: WHEN a brief is generated, the system shall use the model resolved from the workspace's `risk_brief` feature setting, never a hardcoded model.   _(observable: changing the setting changes `meta.model`)_
 - AC-10: WHEN a brief is generated, the system shall build the model input only from the inputs in *Inputs and provenance*. It shall never include diff hunks or file contents.   _(observable: test asserts the prompt has no hunk markers (`@@`) or file bodies)_
 - AC-11: WHEN a brief is generated and no stored intent exists, the system shall proceed without intent and shall not compute intent.   _(observable: intent table untouched; `missing` contains `intent`; one LLM call)_
-- AC-12: WHEN any input in *Inputs and provenance* is absent, the system shall list its key in the brief's `missing` array.   _(observable: `missing` matches the absent inputs; `project_specs` always present for now)_
+- AC-12: WHEN any input in *Inputs and provenance* is absent, the system shall list its key in the brief's `missing` array.   _(observable: `missing` matches the absent inputs; `project_specs` present only when no attached document was readable)_
 - AC-13: WHEN the estimated input exceeds 8,000 tokens, the system shall truncate in the budget order and shall never drop intent, blast summary or diff-stats facts.   _(observable: oversized fixture → specs/description removed first; facts present)_
 - AC-14: IF the facts alone still exceed 8,000 estimated tokens after optional inputs are removed, THEN the system shall limit the diff-stats list to the top 50 files by churn and add an "N more files omitted" note.   _(observable: 500-file fixture → 50 files + note; trace `truncated: true`)_
 - AC-15: WHEN the model output is received, the system shall validate it against the brief output schema `{summary, risks[], review_focus[]}` before saving.   _(observable: malformed output → not saved, AC-32 path)_
@@ -82,6 +81,8 @@ The facts (intent, blast summary, diff stats + changed line ranges + roles) are 
 - AC-20: The system shall validate every brief endpoint response against the shared brief contract.   _(observable: route response schema = contract; contract test)_
 - AC-36: WHEN a brief is generated, the system shall include each PR file's new-side changed line ranges (start–end) in the model input and shall not include any hunk body lines.   _(observable: prompt test shows e.g. `114–121` for `@@ -114,7 +114,8 @@` and no `+`/`-`/context body lines)_
 - AC-37: IF a review-focus item's `line` falls outside every changed range of its file and that file has ranges, THEN the system shall replace the line with the start of the file's first changed range, keep the item, and record `line_clamped` in the trace. Items whose file has no ranges (e.g. blast-only files) shall keep the model's line.   _(observable: fixture with `line: 1` and range 114–121 → saved line 114 + `line_clamped` log; blast-only file keeps its line)_
+- AC-41: WHEN a brief is generated, IF any enabled agent or enabled skill linked to it has readable attached documents, THEN the system shall include those texts in the model input as untrusted `project_specs` blocks, and `missing` shall not contain `project_specs`.   _(observable: fixture agent with one readable doc → prompt contains it inside untrusted delimiters; `missing` lacks `project_specs`)_
+- AC-42: WHEN a brief is generated, the system shall log the attached-document paths it included (`specs_read`) and the paths it skipped as unreadable (`specs_missing`).   _(observable: fixture with one readable + one bad path → log has both lists)_
 
 ### Display
 - AC-21: WHEN a brief is displayed, the system shall show, in this order:
@@ -128,7 +129,9 @@ The facts (intent, blast summary, diff stats + changed line ranges + roles) are 
 - Linked-issue reference cannot be resolved → `linked_issue` in `missing` → AC-12
 - Brief item points to a file outside the PR diff → labelled and linked to the GitHub blob at the head SHA → AC-40
 - `file` URL param (typed by hand) names a file that isn't in the diff → accepted: no handling; nothing expands
-- Project Context specs → always missing in this fork → AC-12
+- No enabled agent or skill has attached documents, or none can be read → `project_specs` in `missing` → AC-12, AC-41
+- An attached path is unreadable or rejected by the path guard (traversal, outside the clone) → skipped and logged in `specs_missing` → AC-42
+- The same document is attached to several agents or skills → included once → AC-41
 
 ## Non-functional
 - Performance: GET brief (cache hit) p95 < 300 ms on the local stack. The POST is bounded by a 60 s LLM timeout, then AC-32 applies.
@@ -193,7 +196,7 @@ Shapes only. Changes must be identical in both shared contract copies.
 Every error body is `{ code, message }`.
 
 ## Untrusted inputs
-These are third-party text: the PR description, linked-issue title/body, attached spec text (when present) and file paths.
+These are third-party text: the PR description, linked-issue title/body, attached spec text and file paths. Spec text also passes the prompt-injection guard.
 They reach the prompt only inside delimited untrusted-data blocks, and the instructions tell the model to treat them as data, not commands.
 Model output is untrusted as well:
 - it is schema-validated;
@@ -208,3 +211,4 @@ None. All blocking questions were answered (Q1–Q5, Q7 → A; Q6 → C, keeping
 ## Changelog
 - 2026-12-06 amend: changed line ranges input (AC-36, AC-37).
 - 2026-12-06 amend 2: P3 risk expand, risk navigation, file-not-in-diff (AC-38..40).
+- 2026-12-06 amend 3: project_specs from Project Context (AC-41, AC-42).
