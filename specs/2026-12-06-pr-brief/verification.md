@@ -66,3 +66,15 @@ T8 cosmetics (pr-self-review): stable list keys ✔ · `Intl.NumberFormat` cost 
 
 ## Open items
 - AC-34 has no automated test (rate limit disabled under `NODE_ENV=test`); covered by the live check.
+
+### Amend 3 + mentor review — scoped re-verification (2026-12-07)
+
+| AC | Task | Test | Commit | Status |
+|---|---|---|---|---|
+| 12 (updated) | T2, T9 | BI `test_missing_keys`, `test_no_specs_missing_key`; live `missing: ['linked_issue']` | 97c33f0 | PASS |
+| 41 | T9 | BI `test_specs_wrapped_untrusted`, `test_specs_dropped_first_over_budget`; BS `test_specs_dedup_enabled_only` | 97c33f0 | PASS |
+| 42 | T9 | BS `test_specs_read_missing_logged`; live log `specs_read: ["docs/plans/hw04-blast-radius.md"], specs_missing: []` | 97c33f0 | PASS |
+
+Mentor checklist (Project Context, ported from L05 lab): agent Context tab ✔ · skill Context tab ✔ · `GET /repos/:id/context` + `POST /repos/:id/context/reindex` ✔ · Project Context page (Reindex) ✔ · `context_doc_paths` (schema, migration 0013, both contracts) ✔ · run-executor injection (live trace `specs_read`, log "Project context: 1 spec(s) injected") ✔ · `docs/retros/ledger.md` ✔ · AC-IDs in every plan task + AC-1..AC-42 traceability table ✔.
+
+**Summary: 42 / 42 PASS · 0 PARTIAL · 0 MISSING.**
