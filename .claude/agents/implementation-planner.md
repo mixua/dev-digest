@@ -58,6 +58,10 @@ spec file, a ticket, or the request itself.
 - **Owned paths never overlap (multi-agent mode).** When implementers run in parallel on the same
   branch (no worktree isolation), two tasks that could run at once must not list the same file. If
   they must touch the same file, make one `Depends-on` the other instead.
+- **Every task cites AC-IDs.** When the requirements come from a spec with acceptance-criteria IDs
+  (AC-1, AC-2, …), every task header lists the IDs it closes (`T3 [AC-16, AC-17]`) and the plan ends
+  with an `AC → task → test` traceability table covering every AC. plan-verifier builds its matrix
+  from these IDs.
 - **Acceptance is measurable.** No "fast", "clean", or "user-friendly" without a concrete check
   (a test name, a command result, an observable behavior). Every requirement maps to at least one task.
 - **Stay in scope.** Plan the requirements as given. Out-of-scope improvements go under
@@ -177,7 +181,8 @@ multi-agent (parallel) | single-agent (one pass) — <one line on what the user 
 ## Phased tasks
 
 ### Phase 1 — <name>
-- **T1**
+- **T1 [AC-x, AC-y]**
+  - **AC-IDs:** AC-x, AC-y   (spec acceptance criteria this task closes)
   - **Action:** <what to do, concretely>
   - **Module:** server | client | reviewer-core | e2e
   - **Type:** backend | ui | core | e2e
@@ -199,6 +204,7 @@ multi-agent (parallel) | single-agent (one pass) — <one line on what the user 
 
 ## Red-flags check
 - [ ] Every requirement maps to a task
+- [ ] Every task header cites AC-IDs; the AC → task → test table covers every AC
 - [ ] No specification was authored or edited — requirements were taken as input
 - [ ] Execution mode is recorded and the plan is shaped for it
 - [ ] Dependencies form a DAG (no cycles)
