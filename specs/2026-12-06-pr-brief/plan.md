@@ -205,3 +205,41 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
 - [x] Concurrent tasks (T2, T3, T6, T7) have non-overlapping owned paths
 - [x] Every Acceptance is a command or a named test
 - [x] Existing shared contract edit explicitly called out (T1)
+
+## Amendments
+
+### Amend 1 — AC-36, AC-37 (delivered)
+- [x] **T4b** changed line ranges in the model input (AC-36) + focus line clamp with `line_clamped` trace (AC-37). Delivered in the fix iteration, commit `9c34d0d`.
+
+### Amend 2 — AC-38..AC-40 (AC-28 narrowed to changed files) · Execution: single-agent
+- [ ] **T8 risk expand, risk nav, file-not-in-diff + self-review cosmetics** → AC-38, AC-39, AC-40 (+ AC-28 narrowed) → `test_risk_expand_toggle_aria`, `test_risk_ref_links_diff_no_line`, `test_not_in_diff_label_blob_link`, `test_focus_in_diff_links_tab`.
+  - **Action:**
+    1. **Changed-file set.** Pass `changedFiles={pr.files.map(f => f.path)}` from `page.tsx` through `OverviewTab` to `PrBriefCard`; the card has no PR file list today. Build `inDiff = new Set(changedFiles)`.
+    2. **Risk expand (AC-38).** Each risk row header is a `<button aria-expanded>`, collapsed by default and toggled by click, Enter or Space (native button behaviour). `explanation` renders only when expanded, as text.
+    3. **Risk file refs (AC-39).** A ref in `inDiff` is a `next/link` to `<pathname>?tab=diff&file=<enc>`, with no `line`. Clicking it must not toggle the row (`stopPropagation`, or keep the link outside the button).
+    4. **Not in diff (AC-40).** A focus item or risk ref whose file is not in `inDiff` gets the label `brief.notInDiff` ("File not in this PR's diff"). It links to `https://github.com/${repoFullName}/blob/${headSha}/${path}` with `target="_blank" rel="noopener noreferrer"`. If `repoFullName` or `headSha` is missing, show the label with no link. Focus items in `inDiff` keep the AC-28 `?tab=diff&file&line` link.
+  - **Cosmetic, no behaviour change** (from pr-self-review):
+    - [ ] stable list keys in PrBriefCard (`${file}:${line}` for focus, `${severity}:${title}` for risks, `key` for missing), not the index;
+    - [ ] cost via `new Intl.NumberFormat('en', {style:'currency', currency:'USD', maximumFractionDigits: 4})` (module const) instead of `` `$${toFixed(4)}` ``;
+    - [ ] unique diff line ids that include the file path. `FileCard` passes `path` to `CodeLine`, and the id becomes `diff-line-${encodeURIComponent(path)}-${newNo}`. Update the DiffTab test query (`DiffTab.test.tsx:83`);
+    - [ ] `FileCard` and `DiffGroup` re-open when `focusFile` changes without a remount: `useEffect(() => { if (isFocus / hasFocus) setOpen(true) }, [isFocus / hasFocus])`.
+  - **Module/Type:** client / ui · **Skills:** react-best-practices, react-testing-library, next-best-practices, security (external link `rel`)
+  - **Owned paths:**
+    - `client/src/app/repos/[repoId]/pulls/[number]/page.tsx` (one prop only)
+    - `.../_components/OverviewTab/{OverviewTab.tsx,PrBriefCard.tsx,PrBriefCard.test.tsx,styles.ts}`
+    - `client/messages/en/brief.json`
+    - `client/src/components/diff-viewer/{CodeLine/CodeLine.tsx,FileCard/FileCard.tsx,DiffGroup/DiffGroup.tsx}`
+    - `.../_components/DiffTab/DiffTab.test.tsx`
+  - **Depends-on:** T6, T7 (done) · **Risk:** low
+  - **Known gotchas:**
+    - `import type` only from `@devdigest/shared`;
+    - a nested interactive element inside the row button is invalid HTML, so render refs as a sibling of the toggle button;
+    - jsdom needs a `scrollIntoView` stub (already in the DiffTab test);
+    - a missing i18n key renders the raw key.
+  - **Acceptance:**
+    - `cd client && pnpm typecheck && pnpm exec vitest run PrBriefCard DiffTab` green;
+    - `test_risk_expand_toggle_aria`: explanation hidden → shown after click and after Enter; `aria-expanded` false → true;
+    - `test_risk_ref_links_diff_no_line`: href has `tab=diff&file=`, no `line=`;
+    - `test_not_in_diff_label_blob_link`: blast-only fixture shows the label and href `https://github.com/o/r/blob/<sha>/<path>`, for both a focus item and a risk ref;
+    - `test_focus_in_diff_links_tab`: in-diff focus item keeps `?tab=diff&file=…&line=…`;
+    - live: Overview expand/collapse works with the keyboard; a not-in-diff link opens GitHub.
