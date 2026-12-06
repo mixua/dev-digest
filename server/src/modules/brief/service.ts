@@ -1,0 +1,156 @@
+/**
+ * BriefService — cached PR Why + Risk Brief. Reads stored facts, makes exactly one
+ * structured LLM call on generate, grounds the output, stores {brief, meta}.
+ * Never computes intent (storage read only) and never calls IntentService.
+ */
+import type { BlastRadius, BriefResponse, Intent } from '@devdigest/shared';
+import { PrBrief } from '@devdigest/shared';
+import type { Container } from '../../platform/container.js';
+import { AppError } from '../../platform/errors.js';
+import { ConfigError } from '../../platform/errors.js';
+import { classifyFile } from '../_shared/smart-diff-classify.js';
+import { resolveFeatureModel } from '../settings/feature-models.js';
+import { BlastService } from '../blast/service.js';
+import { buildBriefInput, parseLinkedIssue } from './input.js';
+import { BriefModelOutput, groundBrief, normalizePath } from './validate.js';
+import { BriefRepository, type BriefStore } from './repository.js';
+
+type Logger = { info(obj: object, msg: string): void };
+
+export const LLM_TIMEOUT_MS = 60_000;
+
+export class BriefService {
+  constructor(
+    private container: Container,
+    private logger?: Logger,
+    private store: BriefStore = new BriefRepository(container.db),
+  ) {}
+
+  private async guard(workspaceId: string, prId: string) {
+    const pull = await this.container.reviewRepo.getPull(workspaceId, prId);
+    if (!pull) throw new AppError('pr_not_found', `Pull request not found: ${prId}`, 404);
+    return pull;
+  }
+
+  async get(workspaceId: string, prId: string): Promise<BriefResponse> {
+    const pull = await this.guard(workspaceId, prId);
+    const stored = await this.store.get(prId);
+    if (!stored) return { status: 'none' };
+    return {
+      status: 'ready',
+      brief: stored.brief,
+      meta: { ...stored.meta, stale: stored.meta.head_sha !== pull.headSha },
+    };
+  }
+
+  async generate(workspaceId: string, prId: string): Promise<BriefResponse> {
+    const pull = await this.guard(workspaceId, prId);
+    const repo = this.container.reviewRepo;
+
+    const intent: Intent | null = (await repo.getIntent(prId)) ?? null;
+    let blast: BlastRadius | null = null;
+    try {
+      blast = await new BlastService(this.container).getPrBlastRadius(workspaceId, prId);
+    } catch {
+      blast = null; // best-effort
+    }
+    const fileRows = await repo.getPrFiles(prId);
+    const files = fileRows.map((f) => ({
+      path: f.path,
+      additions: f.additions,
+      deletions: f.deletions,
+      role: classifyFile(f.path),
+    }));
+
+    let issue: { title: string; body: string | null } | null = null;
+    const n = parseLinkedIssue(pull.body);
+    if (n != null) {
+      try {
+        const repoRow = await repo.getRepo(pull.repoId);
+        const github = await this.container.github();
+        if (repoRow) {
+          const fetched = await github.getIssue({ owner: repoRow.owner, name: repoRow.name }, n);
+          issue = { title: fetched.title, body: fetched.body ?? null };
+        }
+      } catch {
+        issue = null; // best-effort
+      }
+    }
+
+    const input = buildBriefInput({
+      title: pull.title,
+      intent,
+      blast,
+      files,
+      prBody: pull.body,
+      issue,
+      specs: null,
+    });
+
+    const { provider, model } = await resolveFeatureModel(this.container, workspaceId, 'risk_brief');
+    let llm;
+    try {
+      llm = await this.container.llm(provider);
+    } catch (err) {
+      if (err instanceof ConfigError) {
+        throw new AppError('model_not_configured', `No API key configured for provider ${provider}`, 422);
+      }
+      throw new AppError('llm_failed', 'Brief generation failed', 502);
+    }
+
+    let result;
+    try {
+      result = await llm.completeStructured({
+        model,
+        schema: BriefModelOutput,
+        schemaName: 'PrBrief',
+        messages: input.messages,
+        temperature: 0.1,
+        maxRetries: 0, // exactly one LLM call
+        timeoutMs: LLM_TIMEOUT_MS,
+      });
+    } catch {
+      // Safe message only: never echo provider payloads.
+      throw new AppError('llm_failed', 'Brief generation failed', 502);
+    }
+
+    const allowed = new Set(files.map((f) => normalizePath(f.path)));
+    const grounded = groundBrief(result.data, allowed);
+
+    const brief = PrBrief.parse({
+      summary: result.data.summary,
+      intent,
+      blast,
+      risks: { risks: grounded.risks },
+      review_focus: grounded.review_focus,
+      history: { history: [] },
+      missing: input.missing,
+    });
+    const meta = {
+      head_sha: pull.headSha,
+      model: result.model,
+      tokens_in: result.tokensIn,
+      tokens_out: result.tokensOut,
+      cost_usd: result.costUsd ?? null,
+      generated_at: new Date().toISOString(),
+    };
+    await this.store.upsert(prId, { brief, meta });
+
+    this.logger?.info(
+      {
+        prId,
+        llmCalls: 1,
+        model: meta.model,
+        estTokens: input.estTokens,
+        tokensIn: meta.tokens_in,
+        tokensOut: meta.tokens_out,
+        truncated: input.truncated,
+        omittedFiles: input.omittedFiles,
+        dropped: grounded.dropped.map((d) => ({ kind: d.kind, reason: d.reason })),
+      },
+      'brief: generated (1 LLM call)',
+    );
+
+    return { status: 'ready', brief, meta: { ...meta, stale: false } };
+  }
+}
