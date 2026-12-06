@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { LineRange } from './input.js';
 import { Risk, type RiskSeverity, type ReviewFocusItem } from '@devdigest/shared';
 
 // Model output; `line` is loose so a bad line drops one item, not the whole call.
@@ -22,8 +23,10 @@ export function normalizePath(p: string): string {
 export function groundBrief(
   output: BriefModelOutput,
   allowed: Set<string>,
-): { risks: Risk[]; review_focus: ReviewFocusItem[]; dropped: Dropped[] } {
+  ranges: Map<string, LineRange[]> = new Map(),
+): { risks: Risk[]; review_focus: ReviewFocusItem[]; dropped: Dropped[]; clamped: Dropped[] } {
   const dropped: Dropped[] = [];
+  const clamped: Dropped[] = [];
 
   const risks: Risk[] = [];
   for (const r of output.risks) {
@@ -45,12 +48,18 @@ export function groundBrief(
     } else if (!Number.isInteger(f.line) || f.line < 1) {
       dropped.push({ kind: 'review_focus', reason: 'bad_line', item: f });
     } else {
-      focus.push({ ...f, file });
+      const rs = ranges.get(file);
+      if (rs?.length && !rs.some((g) => f.line >= g.start && f.line <= g.end)) {
+        clamped.push({ kind: 'review_focus', reason: 'line_clamped', item: f });
+        focus.push({ ...f, file, line: rs[0]!.start });
+      } else {
+        focus.push({ ...f, file });
+      }
     }
   }
   for (const f of focus.slice(MAX_FOCUS)) {
     dropped.push({ kind: 'review_focus', reason: 'over_cap', item: f });
   }
 
-  return { risks, review_focus: focus.slice(0, MAX_FOCUS), dropped };
+  return { risks, review_focus: focus.slice(0, MAX_FOCUS), dropped, clamped };
 }

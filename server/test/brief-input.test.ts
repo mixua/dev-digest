@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildBriefInput, parseLinkedIssue, type BriefFacts } from '../src/modules/brief/input.js';
+import { buildBriefInput, changedRanges, parseLinkedIssue, type BriefFacts } from '../src/modules/brief/input.js';
 
 const intent = { intent: 'Add X', in_scope: ['a'], out_of_scope: ['b'] };
 const blast = {
@@ -93,5 +93,36 @@ describe('parseLinkedIssue', () => {
     expect(parseLinkedIssue('Fixes #42 and closes #7')).toBe(42);
     expect(parseLinkedIssue('see #9')).toBeNull();
     expect(parseLinkedIssue(null)).toBeNull();
+  });
+});
+
+describe('changedRanges', () => {
+  it('parses new-side ranges from hunk headers (multi-hunk, count 0/absent)', () => {
+    const patch = [
+      '@@ -114,7 +114,8 @@ fn',
+      '+x',
+      '@@ -200 +210 @@',
+      '-y',
+      '@@ -300,2 +305,0 @@',
+    ].join('\n');
+    expect(changedRanges(patch)).toEqual([
+      { start: 114, end: 121 },
+      { start: 210, end: 210 },
+    ]);
+    expect(changedRanges(null)).toEqual([]);
+  });
+
+  it('prompt shows plain ranges, never headers or hunk body', () => {
+    const files = [{ path: 'src/a.ts', additions: 1, deletions: 1, role: 'core' as const, ranges: changedRanges('@@ -114,7 +114,8 @@\n+secret body') }];
+    const t = text(buildBriefInput(base({ files })));
+    expect(t).toContain('114–121');
+    expect(t).not.toContain('@@');
+    expect(t).not.toContain('secret body');
+  });
+
+  it('wraps intent and blast summary as untrusted', () => {
+    const t = text(buildBriefInput(base()));
+    expect(t).toContain('<untrusted source="pr_intent">');
+    expect(t).toContain('<untrusted source="blast_summary">');
   });
 });

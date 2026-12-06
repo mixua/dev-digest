@@ -6,12 +6,11 @@
 import type { BlastRadius, BriefResponse, Intent } from '@devdigest/shared';
 import { PrBrief } from '@devdigest/shared';
 import type { Container } from '../../platform/container.js';
-import { AppError } from '../../platform/errors.js';
-import { ConfigError } from '../../platform/errors.js';
+import { AppError, ConfigError } from '../../platform/errors.js';
 import { classifyFile } from '../_shared/smart-diff-classify.js';
 import { resolveFeatureModel } from '../settings/feature-models.js';
 import { BlastService } from '../blast/service.js';
-import { buildBriefInput, parseLinkedIssue } from './input.js';
+import { buildBriefInput, changedRanges, parseLinkedIssue } from './input.js';
 import { BriefModelOutput, groundBrief, normalizePath } from './validate.js';
 import { BriefRepository, type BriefStore } from './repository.js';
 
@@ -60,6 +59,7 @@ export class BriefService {
       additions: f.additions,
       deletions: f.deletions,
       role: classifyFile(f.path),
+      ranges: changedRanges(f.patch),
     }));
 
     let issue: { title: string; body: string | null } | null = null;
@@ -114,8 +114,10 @@ export class BriefService {
       throw new AppError('llm_failed', 'Brief generation failed', 502);
     }
 
-    const allowed = new Set(files.map((f) => normalizePath(f.path)));
-    const grounded = groundBrief(result.data, allowed);
+    const callerFiles = (blast?.downstream ?? []).flatMap((d) => d.callers.map((c) => c.file));
+    const allowed = new Set([...files.map((f) => f.path), ...callerFiles].map(normalizePath));
+    const ranges = new Map(files.map((f) => [normalizePath(f.path), f.ranges ?? []]));
+    const grounded = groundBrief(result.data, allowed, ranges);
 
     const brief = PrBrief.parse({
       summary: result.data.summary,
@@ -147,6 +149,7 @@ export class BriefService {
         truncated: input.truncated,
         omittedFiles: input.omittedFiles,
         dropped: grounded.dropped.map((d) => ({ kind: d.kind, reason: d.reason })),
+        clamped: grounded.clamped.map((d) => ({ kind: d.kind, reason: d.reason })),
       },
       'brief: generated (1 LLM call)',
     );

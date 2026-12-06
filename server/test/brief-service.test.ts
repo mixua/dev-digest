@@ -9,6 +9,16 @@ vi.mock('../src/modules/settings/feature-models.js', () => ({
   resolveFeatureModel: vi.fn(async () => ({ provider: 'openai', model: 'risk-model' })),
 }));
 
+let blastMock: unknown = null;
+vi.mock('../src/modules/blast/service.js', () => ({
+  BlastService: class {
+    async getPrBlastRadius() {
+      if (!blastMock) throw new Error('no index');
+      return blastMock;
+    }
+  },
+}));
+
 const WS = 'ws1';
 const PR = 'pr1';
 const fixture = {
@@ -25,8 +35,10 @@ const fixture = {
   ],
 };
 
-function setup(opts: { headSha?: string; llm?: () => Promise<unknown>; intent?: unknown; seed?: StoredBrief } = {}) {
-  const mock = new MockLLMProvider('openai', { structured: fixture });
+function setup(opts: { focus?: unknown[]; patch?: string; headSha?: string; llm?: () => Promise<unknown>; intent?: unknown; seed?: StoredBrief } = {}) {
+  const mock = new MockLLMProvider('openai', {
+    structured: opts.focus ? { ...fixture, risks: [], review_focus: opts.focus } : fixture,
+  });
   const rows = new Map<string, StoredBrief>();
   if (opts.seed) rows.set(PR, opts.seed);
   const store: BriefStore = {
@@ -40,7 +52,7 @@ function setup(opts: { headSha?: string; llm?: () => Promise<unknown>; intent?: 
     reviewRepo: {
       getPull: async (ws: string, id: string) => (ws === WS && id === PR ? pull : undefined),
       getIntent,
-      getPrFiles: async () => [{ path: 'src/a.ts', additions: 2, deletions: 1 }],
+      getPrFiles: async () => [{ path: 'src/a.ts', additions: 2, deletions: 1, patch: opts.patch ?? null }],
       getRepo: async () => ({ owner: 'o', name: 'n' }),
     },
     repoIntel: {
@@ -140,5 +152,44 @@ describe('BriefService', () => {
       expect(await svc.generate(ws, id).catch((e) => e)).toMatchObject({ code: 'pr_not_found', statusCode: 404 });
     }
     expect(mock.calls).toHaveLength(0);
+  });
+
+  it('AC-16: risks/focus pointing at a blast-only caller file are kept', async () => {
+    blastMock = {
+      changed_symbols: [],
+      downstream: [{ symbol: 's', callers: [{ name: 'c', file: 'src/caller.ts', line: 9 }], endpoints_affected: [], crons_affected: [] }],
+      summary: 'sum',
+    };
+    try {
+      const { svc } = setup({ focus: [{ file: 'src/caller.ts', line: 9, reason: 'caller' }] });
+      const res = await svc.generate(WS, PR);
+      if (res.status !== 'ready') throw new Error('expected ready');
+      expect(res.brief.review_focus).toEqual([{ file: 'src/caller.ts', line: 9, reason: 'caller' }]);
+    } finally {
+      blastMock = null;
+    }
+  });
+
+  it('AC-11: no stored intent -> missing intent, one LLM call, no intent computation', async () => {
+    const { svc, mock, getIntent } = setup({ intent: null });
+    const res = await svc.generate(WS, PR);
+    if (res.status !== 'ready') throw new Error('expected ready');
+    expect(res.brief.missing).toContain('intent');
+    expect(mock.calls.filter((c) => c.method === 'completeStructured')).toHaveLength(1);
+    expect(mock.calls).toHaveLength(1);
+    expect(getIntent).toHaveBeenCalledTimes(1);
+  });
+
+  it('AC-36/37: ranges reach the prompt without hunks; out-of-range line is clamped and logged', async () => {
+    const patch = '@@ -114,7 +114,8 @@ fn\n+added line body\n context body';
+    const { svc, mock, info } = setup({ patch, focus: [{ file: 'src/a.ts', line: 1, reason: 'r' }] });
+    const res = await svc.generate(WS, PR);
+    if (res.status !== 'ready') throw new Error('expected ready');
+    expect(res.brief.review_focus).toEqual([{ file: 'src/a.ts', line: 114, reason: 'r' }]);
+    const prompt = JSON.stringify(mock.calls[0]!.req);
+    expect(prompt).toContain('114–121');
+    expect(prompt).not.toContain('@@');
+    expect(prompt).not.toContain('added line body');
+    expect(info.mock.calls[0]![0].clamped).toEqual([{ kind: 'review_focus', reason: 'line_clamped' }]);
   });
 });

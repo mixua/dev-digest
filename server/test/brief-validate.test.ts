@@ -80,4 +80,21 @@ describe('groundBrief', () => {
     expect(r.review_focus.map((f) => f.line)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(r.dropped).toHaveLength(2);
   });
+
+  it('AC-37: out-of-range line clamps to first range start; no-range files keep line', () => {
+    const ranges = new Map([['src/a.ts', [{ start: 114, end: 121 }]]]);
+    const r = groundBrief(
+      out({
+        review_focus: [
+          { file: 'src/a.ts', line: 1, reason: 'x' },
+          { file: 'src/a.ts', line: 118, reason: 'in' },
+          { file: 'src/b.ts', line: 7, reason: 'blast-only' },
+        ],
+      }),
+      allowed,
+      ranges,
+    );
+    expect(r.review_focus.map((f) => f.line)).toEqual([114, 118, 7]);
+    expect(r.clamped).toHaveLength(1);
+  });
 });
