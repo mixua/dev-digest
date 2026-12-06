@@ -244,6 +244,38 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
     - `test_focus_in_diff_links_tab`: in-diff focus item keeps `?tab=diff&file=…&line=…`;
     - live: Overview expand/collapse works with the keyboard; a not-in-diff link opens GitHub.
 
+### Amend 3 — AC-41, AC-42 (project_specs from Project Context) · Execution: single-agent
+- [ ] **T9 project specs in the brief input [AC-41, AC-42, AC-12]**
+  - **AC-IDs:** AC-41, AC-42, AC-12 (`project_specs` is no longer always missing)
+  - **Action:**
+    1. **Collect paths in `service.ts` `generate`.** Mirror `run-executor.ts:226-240`, with no new readers:
+       - `agents = await container.agentsRepo.listEnabled(ws)`;
+       - for each agent, `container.agentsRepo.linkedSkills(agent.id)`, keeping skills with `skill.enabled`;
+       - `paths = resolveSpecPaths({ agentPaths: agents.flatMap(a => a.contextDocPaths ?? []), loadedSkills: <all enabled linked skills>.map(l => ({ paths: l.skill.contextDocPaths ?? [] })) })`. `resolveSpecPaths` handles the dedup.
+    2. **Read each path** with `readDocument(container.git, {owner, name} from container.reviewRepo.getRepo(pull.repoId), p)` inside try/catch. Readable paths go to `specs_read` with their text; anything that throws (path guard or ENOENT) goes to `specs_missing`.
+    3. **Hand to the builder:** pass `specs: {path, text}[]` to `buildBriefInput`.
+    4. **Log:** add `specs_read` and `specs_missing` (path lists) to the existing single generation log entry (AC-42).
+    5. **`input.ts`:** change `specs: null` to `specs: {path, text}[]`.
+       - Each spec renders as `wrapUntrusted('project_specs: <path>', text)`.
+       - Specs are still the first thing dropped under the 8k budget (AC-13 order unchanged).
+       - `missing` gets `project_specs` iff no spec text was read. If specs were read and then dropped for budget, `truncated: true` and `project_specs` stays out of `missing`.
+  - **Module/Type:** server / backend · **Skills:** onion-architecture, security, typescript-expert
+  - **Owned paths:** `server/src/modules/brief/service.ts`, `server/src/modules/brief/input.ts`, `server/test/brief-service.test.ts`, `server/test/brief-input.test.ts`
+  - **Depends-on:** T2, T4 (done); Project Context port (done)
+  - **Risk:** low
+  - **Known gotchas:**
+    - The only new imports are `resolveSpecPaths` (`project-context/injection.js`) and `readDocument` (`project-context/documents.js`), the same public helpers `run-executor.ts:12-13` uses. Agents and skills are reached via `container.agentsRepo` only; never import `agents/` or `skills/` modules.
+    - Spec text is untrusted, so it must never appear outside `wrapUntrusted`.
+    - `readDocument` needs the clone on disk. In a worktree, set an absolute `DEVDIGEST_CLONE_DIR` (server INSIGHTS) or every path lands in `specs_missing`.
+    - Hermetic test setup: the fake container gets `agentsRepo` (`listEnabled`, `linkedSkills`) and a `MockGitClient` whose `clonePathFor` points at a tmp dir holding one real file.
+    - Still exactly one LLM call.
+  - **Acceptance:** `cd server && pnpm typecheck && pnpm exec vitest run test/brief-input.test.ts test/brief-service.test.ts` green. Named tests:
+    - `test_specs_wrapped_untrusted` (input): the spec text appears only inside untrusted delimiters, and `missing` lacks `project_specs`;
+    - `test_specs_dropped_first_over_budget` (input): an oversized spec is dropped before description and issue; `truncated: true`;
+    - `test_no_specs_missing_key` (input): with no specs, `missing` contains `project_specs`;
+    - `test_specs_dedup_enabled_only` (service): the same path on 2 agents + 1 skill is read once; disabled skills and agents are ignored;
+    - `test_specs_read_missing_logged` (service): one readable path + one `../etc/passwd` path give `specs_read=[good]` and `specs_missing=[bad]` in the log, with `llm.calls.length === 1`.
+
 ## AC → task → test traceability
 | AC | Task(s) | Test(s) |
 |---|---|---|
@@ -258,7 +290,7 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
 | AC-9 | T4 | `test_uses_risk_brief_model` |
 | AC-10 | T2 | `test_input_no_hunks` |
 | AC-11 | T4 | `test_no_intent_no_compute` |
-| AC-12 | T2 | `test_missing_keys` |
+| AC-12 | T2, T9 | `test_missing_keys`; `test_no_specs_missing_key` |
 | AC-13 | T2 | `test_budget_order` |
 | AC-14 | T2 | `test_top50_truncation` |
 | AC-15 | T4 | `test_malformed_output_llm_failed` |
@@ -287,3 +319,5 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
 | AC-38 | T8 | `test_risk_expand_toggle_aria` |
 | AC-39 | T8 | `test_risk_ref_links_diff_no_line` |
 | AC-40 | T8 | `test_not_in_diff_label_blob_link` |
+| AC-41 | T9 | `test_specs_wrapped_untrusted`, `test_specs_dedup_enabled_only`, `test_specs_dropped_first_over_budget` |
+| AC-42 | T9 | `test_specs_read_missing_logged` |
