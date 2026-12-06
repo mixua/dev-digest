@@ -22,11 +22,8 @@ They sit in separate places, and nothing turns them into risks or a reading orde
 - Non-goal: Graph view, Prior PRs / PR history content (`history` stays empty).
 - Non-goal: changes to the Agent runs tab.
 - Non-goal: the Project Context Folder. It is not ported, so attached specs are always reported missing.
-- Non-goal: these P3 items:
-  - expanding a risk to show `explanation`;
-  - navigating from a risk click;
-  - the "File not in this PR's diff" message;
-  - an embedded verdict/score ring in the brief. The page-level VerdictBanner is untouched.
+- Non-goal: an embedded verdict/score ring in the brief. The page-level VerdictBanner is untouched.
+- Non-goal: a workflow-retro inside the product.
 - Non-goal: regenerating automatically when the head SHA changes.
 
 ## User stories
@@ -101,9 +98,12 @@ The facts (intent, blast summary, diff stats + changed line ranges + roles) are 
 - AC-27: The system shall take every user-visible brief label from the `brief` message namespace (English).   _(observable: no hardcoded strings in brief components; labels in `brief.json`)_
 
 ### Interactions
-- AC-28: WHEN the user clicks a review-focus link, the system shall navigate to the Files changed tab with the file path and line in the URL (`?tab=diff&file=<path>&line=<n>`).   _(observable: URL after click)_
+- AC-28: WHEN the user clicks a review-focus link whose file is among the PR's changed files, the system shall navigate to the Files changed tab with the file path and line in the URL (`?tab=diff&file=<path>&line=<n>`).   _(observable: URL after click)_
 - AC-29: WHEN the Files changed tab loads with a `file` URL parameter, the system shall expand that file's card, even if its Smart Diff group is collapsed by default.   _(observable: docs/boilerplate file expanded on load and after reload)_
 - AC-30: WHEN the Files changed tab loads with `file` and `line` URL parameters, the system shall scroll that line into view.   _(observable: line element in viewport; best effort, see Edge cases)_
+- AC-38: WHEN the user activates a risk row (click, Enter or Space), the system shall toggle the display of that risk's `explanation`. Rows shall be collapsed by default and shall expose their state via `aria-expanded`.   _(observable: component test — explanation hidden initially, shown after click/keypress, `aria-expanded` flips false→true)_
+- AC-39: WHEN the user clicks a risk's file ref whose file is among the PR's changed files, the system shall navigate to the Files changed tab with `?tab=diff&file=<path>` and no `line` parameter.   _(observable: URL after click has `file`, lacks `line`)_
+- AC-40: WHERE a review-focus item's file or a risk's file ref is not among the PR's changed files (e.g. a blast-only caller file), the system shall show the label "File not in this PR's diff" next to it and link it to the repository's GitHub blob for that file at the PR head SHA instead of `?tab=diff`.   _(observable: blast-only fixture → label visible; href = `https://github.com/<repo>/blob/<headSha>/<path>`, opens no diff tab)_
 
 ### Errors
 - AC-31: IF no model is configured for `risk_brief`, THEN the system shall reject generation with error code `model_not_configured`. The UI shall then show "Configure the risk_brief model in Settings".   _(observable: 422 + code; UI message)_
@@ -126,7 +126,8 @@ The facts (intent, blast summary, diff stats + changed line ranges + roles) are 
 - Double click or two tabs generating at the same time → buttons disabled in-flight. Concurrent server writes: last write wins (accepted) → AC-4
 - Provider returns no cost → cost shown as absent, tokens still shown → AC-5, AC-21
 - Linked-issue reference cannot be resolved → `linked_issue` in `missing` → AC-12
-- `file` URL param names a file that isn't in the diff → accepted: no handling. The P3 message is a non-goal; nothing expands
+- Brief item points to a file outside the PR diff → labelled and linked to the GitHub blob at the head SHA → AC-40
+- `file` URL param (typed by hand) names a file that isn't in the diff → accepted: no handling; nothing expands
 - Project Context specs → always missing in this fork → AC-12
 
 ## Non-functional
@@ -202,7 +203,8 @@ Model output is untrusted as well:
 It is rendered as text, never as HTML.
 
 ## Open questions
-None. All blocking questions were answered (Q1–Q5, Q7 → A; Q6 → C, keeping only the skeleton and the `brief.json` labels), and the listed defaults were accepted.
+None. All blocking questions were answered (Q1–Q5, Q7 → A; Q6 → C, keeping only the skeleton and the `brief.json` labels; widened by amend 2), and the listed defaults were accepted.
 
 ## Changelog
 - 2026-12-06 amend: changed line ranges input (AC-36, AC-37).
+- 2026-12-06 amend 2: P3 risk expand, risk navigation, file-not-in-diff (AC-38..40).
