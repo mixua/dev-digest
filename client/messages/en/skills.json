@@ -83,6 +83,17 @@
       }
     }
   },
+  "context": {
+    "title": "Context",
+    "attachedCount": "{count, plural, one {# attached} other {# attached}}",
+    "inheritanceNote": "Any agent using this skill inherits these documents.",
+    "filterPlaceholder": "Filter documents…",
+    "noMatch": "No documents match.",
+    "reorderHint": "Drag to reorder, or use ↑↓ arrow keys when focused",
+    "rowAriaAttached": "Attached document: {name}",
+    "rowAriaDetached": "Available document: {name}",
+    "serializesAs": "Serializes as"
+  },
   "drawer": {
     "title": "Add a skill",
     "subtitle": "Import from a file, a URL, or search vetted community skills",
