@@ -59,7 +59,7 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
 ## Phased tasks (checklist)
 
 ### Phase 1 — Contract
-- [ ] **T1 contract**: `summary` + `review_focus` + `missing` + nullable `intent`/`blast` in both brief.ts. Add `BriefMissingInput`, `ReviewFocusItem` (`line: int ≥ 1`, `.max(10)` array), `BriefModelOutput` (loose `line: z.number()`, Rec1), `BriefMeta`, `BriefResponse` (discriminatedUnion on `status`: `none` | `ready`) → AC-5, AC-20 → `test_contract_parity`.
+- [ ] **T1 contract [AC-5, AC-20]**: `summary` + `review_focus` + `missing` + nullable `intent`/`blast` in both brief.ts. Add `BriefMissingInput`, `ReviewFocusItem` (`line: int ≥ 1`, `.max(10)` array), `BriefModelOutput` (loose `line: z.number()`, Rec1), `BriefMeta`, `BriefResponse` (discriminatedUnion on `status`: `none` | `ready`) → AC-5, AC-20 → `test_contract_parity`.
   - Module/Type: server+client / core · Skills: zod, typescript-expert
   - Owned: `server/src/vendor/shared/contracts/brief.ts`, `client/src/vendor/shared/contracts/brief.ts`, `server/test/contracts.test.ts`
   - Risk: medium (shared contract) · Gotchas:
@@ -71,7 +71,7 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
     - `pnpm typecheck` passes in both server and client.
 
 ### Phase 2 — Pure domain + client (parallel)
-- [ ] **T2 input builder**: `buildBriefInput(facts) → { messages, estTokens, truncated, missing, omittedFiles }`.
+- [ ] **T2 input builder [AC-10, AC-12, AC-13, AC-14]**: `buildBriefInput(facts) → { messages, estTokens, truncated, missing, omittedFiles }`.
   - Facts: `intent | null`, `blast | null`, `files[{path, additions, deletions, role}]`, `prBody`, `issue`, `specs: null`.
   - Est. tokens = total prompt chars ÷ 4; budget 8,000.
   - Drop order: specs → description → issue → blast caller list.
@@ -90,7 +90,7 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
     - an oversized fixture loses specs/description first while the facts stay;
     - a 500-file fixture yields 50 files + note and `truncated: true`;
     - `missing` matches the absent inputs.
-- [ ] **T3 post-validator**: `groundBrief(output, allowed: Set<string>) → { risks, review_focus, dropped[{kind, reason, item}] }`.
+- [ ] **T3 post-validator [AC-16, AC-17, AC-18]**: `groundBrief(output, allowed: Set<string>) → { risks, review_focus, dropped[{kind, reason, item}] }`.
   - `normalizePath` strips `./`, `a/`, `b/`.
   - Drop a risk if any `file_refs` path ∉ allowed; drop a focus item if its `file` ∉ allowed or `line` is not an integer ≥ 1.
   - Stable sort risks high→medium→low; cap focus at 10, keeping model order.
@@ -99,7 +99,7 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
   - Owned: `server/src/modules/brief/validate.ts`, `server/test/brief-validate.test.ts`
   - Risk: low · Gotchas: `allowed` = PR files ∪ blast caller files (blast missing → PR files only).
   - Acceptance: `pnpm exec vitest run test/brief-validate.test.ts` green.
-- [ ] **T6 Overview UI**:
+- [ ] **T6 Overview UI [AC-1, AC-2, AC-3, AC-4, AC-7, AC-21, AC-22, AC-23, AC-24, AC-25, AC-26, AC-27, AC-28, AC-31, AC-33]**:
   - `useBrief(prId)` → `["brief", prId]`. `useGenerateBrief(prId)` → `setQueryData` on success; keep the previous data on error.
   - `PrBriefCard` states:
     - none → Generate button;
@@ -121,7 +121,7 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
     - `cd client && pnpm typecheck && pnpm exec vitest run PrBriefCard` green;
     - `grep -n '"[A-Z][a-z]' PrBriefCard.tsx` finds no hardcoded labels;
     - live: the Overview page loads with no 500 (after T5).
-- [ ] **T7 diff deep-link**:
+- [ ] **T7 diff deep-link [AC-29, AC-30]**:
   - DiffTab reads `file`/`line` via `useSearchParams` and passes `focusFile`/`focusLine` to `DiffViewer`.
   - `DiffGroup` starts open when it contains `focusFile`, even in `COLLAPSED_ROLES`.
   - `FileCard` starts open when `path === focusFile`.
@@ -135,7 +135,7 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
   - Acceptance: `pnpm exec vitest run DiffTab` green; live: `?tab=diff&file=<docs file>&line=N` expands the file and scrolls to the line after a reload.
 
 ### Phase 3 — Service + cache
-- [ ] **T4 service + cache**: `BriefService.get(ws, prId)` and `BriefService.generate(ws, prId)`.
+- [ ] **T4 service + cache [AC-5, AC-6, AC-8, AC-9, AC-11, AC-15, AC-19, AC-31, AC-32, AC-35]**: `BriefService.get(ws, prId)` and `BriefService.generate(ws, prId)`.
   - Both start with the `getPull` guard → `AppError('pr_not_found', …, 404)`.
   - `get` returns `{status:'none'}` or `{status:'ready', brief, meta: {...stored, stale: stored.head_sha !== pull.headSha}}`, with no LLM call.
   - `generate` reads, never computes:
@@ -163,7 +163,7 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
     - failure tests assert the store is byte-identical before and after.
 
 ### Phase 4 — Routes
-- [ ] **T5 routes**:
+- [ ] **T5 routes [AC-2, AC-3, AC-20, AC-31, AC-32, AC-34, AC-35]**:
   - `GET /pulls/:id/brief` and `POST /pulls/:id/brief`, both with `{params: IdParams, response: {200: BriefResponse}}`.
   - POST config: `rateLimit: {max:10, timeWindow:'1 minute'}`.
   - Handlers: `getContext` → one service call.
@@ -209,10 +209,10 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
 ## Amendments
 
 ### Amend 1 — AC-36, AC-37 (delivered)
-- [x] **T4b** changed line ranges in the model input (AC-36) + focus line clamp with `line_clamped` trace (AC-37). Delivered in the fix iteration, commit `9c34d0d`.
+- [x] **T4b [AC-36, AC-37]** changed line ranges in the model input (AC-36) + focus line clamp with `line_clamped` trace (AC-37). Delivered in the fix iteration, commit `9c34d0d`.
 
 ### Amend 2 — AC-38..AC-40 (AC-28 narrowed to changed files) · Execution: single-agent
-- [ ] **T8 risk expand, risk nav, file-not-in-diff + self-review cosmetics** → AC-38, AC-39, AC-40 (+ AC-28 narrowed) → `test_risk_expand_toggle_aria`, `test_risk_ref_links_diff_no_line`, `test_not_in_diff_label_blob_link`, `test_focus_in_diff_links_tab`.
+- [ ] **T8 risk expand, risk nav, file-not-in-diff + self-review cosmetics [AC-28 (narrowed), AC-38, AC-39, AC-40]** → AC-38, AC-39, AC-40 (+ AC-28 narrowed) → `test_risk_expand_toggle_aria`, `test_risk_ref_links_diff_no_line`, `test_not_in_diff_label_blob_link`, `test_focus_in_diff_links_tab`.
   - **Action:**
     1. **Changed-file set.** Pass `changedFiles={pr.files.map(f => f.path)}` from `page.tsx` through `OverviewTab` to `PrBriefCard`; the card has no PR file list today. Build `inDiff = new Set(changedFiles)`.
     2. **Risk expand (AC-38).** Each risk row header is a `<button aria-expanded>`, collapsed by default and toggled by click, Enter or Space (native button behaviour). `explanation` renders only when expanded, as text.
@@ -243,3 +243,47 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
     - `test_not_in_diff_label_blob_link`: blast-only fixture shows the label and href `https://github.com/o/r/blob/<sha>/<path>`, for both a focus item and a risk ref;
     - `test_focus_in_diff_links_tab`: in-diff focus item keeps `?tab=diff&file=…&line=…`;
     - live: Overview expand/collapse works with the keyboard; a not-in-diff link opens GitHub.
+
+## AC → task → test traceability
+| AC | Task(s) | Test(s) |
+|---|---|---|
+| AC-1 | T6 | `test_none_shows_generate` |
+| AC-2 | T6, T5 | `test_ready_layout_header`; `test_get_none_then_ready` |
+| AC-3 | T6, T5 | `test_ready_layout_header` (↻); `test_post_replaces_generated_at` |
+| AC-4 | T6 | `test_inflight_skeleton_busy` |
+| AC-5 | T1, T4 | `contracts.test.ts` brief case; `test_one_llm_call` (meta saved) |
+| AC-6 | T4 | `test_stale_no_regen` |
+| AC-7 | T6 | `test_stale_notice` |
+| AC-8 | T4 | `test_one_llm_call` |
+| AC-9 | T4 | `test_uses_risk_brief_model` |
+| AC-10 | T2 | `test_input_no_hunks` |
+| AC-11 | T4 | `test_no_intent_no_compute` |
+| AC-12 | T2 | `test_missing_keys` |
+| AC-13 | T2 | `test_budget_order` |
+| AC-14 | T2 | `test_top50_truncation` |
+| AC-15 | T4 | `test_malformed_output_llm_failed` |
+| AC-16 | T3 | `test_drops_invented_path`, `test_normalizes_prefixes` |
+| AC-17 | T3 | `test_drops_bad_lines` |
+| AC-18 | T3 | `test_order_and_cap` |
+| AC-19 | T4 | `test_one_llm_call` (asserts log fields) |
+| AC-20 | T1, T5 | `test_contract_parity`; `test_get_none_then_ready` (response schema) |
+| AC-21 | T6 | `test_ready_layout_header` |
+| AC-22 | T6 | `test_risk_icon_text` |
+| AC-23 | T6 | `test_focus_link_href` |
+| AC-24 | T6 | `test_ready_layout_header` (Intent/Blast cards present) |
+| AC-25 | T6 | `test_missing_line` |
+| AC-26 | T6 | `test_empty_states` |
+| AC-27 | T6 | hardcoded-label grep in T6 Acceptance + `brief.json` keys |
+| AC-28 | T6, T8 | `test_focus_link_href`; `test_focus_in_diff_links_tab` |
+| AC-29 | T7 | `test_deeplink_expands_collapsed_group_file` |
+| AC-30 | T7 | `test_deeplink_scrolls_line` |
+| AC-31 | T4, T5, T6 | `test_model_not_configured`; `test_error_retry_keeps_prior` (Settings text) |
+| AC-32 | T4, T5 | `test_llm_failed_keeps_cache`; `test_502_cache_untouched` |
+| AC-33 | T6 | `test_error_retry_keeps_prior` |
+| AC-34 | T5 | live curl loop → `429` (rate limit is off under NODE_ENV=test) |
+| AC-35 | T4, T5 | `test_pr_not_found`; `test_404_foreign_pr` |
+| AC-36 | T4b | `brief-input.test.ts` ranges case (commit `9c34d0d`) |
+| AC-37 | T4b | `brief-validate.test.ts` clamp case (commit `9c34d0d`) |
+| AC-38 | T8 | `test_risk_expand_toggle_aria` |
+| AC-39 | T8 | `test_risk_ref_links_diff_no_line` |
+| AC-40 | T8 | `test_not_in_diff_label_blob_link` |
