@@ -10,6 +10,8 @@ import { AppError, ConfigError } from '../../platform/errors.js';
 import { classifyFile } from '../_shared/smart-diff-classify.js';
 import { resolveFeatureModel } from '../settings/feature-models.js';
 import { BlastService } from '../blast/service.js';
+import { resolveSpecPaths } from '../project-context/injection.js';
+import { readDocument } from '../project-context/documents.js';
 import { buildBriefInput, changedRanges, parseLinkedIssue } from './input.js';
 import { BriefModelOutput, groundBrief, normalizePath } from './validate.js';
 import { BriefRepository, type BriefStore } from './repository.js';
@@ -77,6 +79,27 @@ export class BriefService {
       }
     }
 
+    // Project-context specs: enabled agents + enabled linked skills, guarded read, fail-soft.
+    const agents = await this.container.agentsRepo.listEnabled(workspaceId);
+    const enabledSkills = (
+      await Promise.all(agents.map((a) => this.container.agentsRepo.linkedSkills(a.id)))
+    ).flat().filter((l) => l.skill.enabled);
+    const specPaths = resolveSpecPaths({
+      agentPaths: agents.flatMap((a) => a.contextDocPaths ?? []),
+      loadedSkills: enabledSkills.map((l) => ({ paths: l.skill.contextDocPaths ?? [] })),
+    });
+    const specs: { path: string; text: string }[] = [];
+    const specsMissing: string[] = [];
+    const repoRow = await repo.getRepo(pull.repoId);
+    for (const p of specPaths) {
+      try {
+        if (!repoRow) throw new Error('repo not found');
+        specs.push({ path: p, text: await readDocument(this.container.git, { owner: repoRow.owner, name: repoRow.name }, p) });
+      } catch {
+        specsMissing.push(p);
+      }
+    }
+
     const input = buildBriefInput({
       title: pull.title,
       intent,
@@ -84,7 +107,7 @@ export class BriefService {
       files,
       prBody: pull.body,
       issue,
-      specs: null,
+      specs,
     });
 
     const { provider, model } = await resolveFeatureModel(this.container, workspaceId, 'risk_brief');
@@ -148,6 +171,8 @@ export class BriefService {
         tokensOut: meta.tokens_out,
         truncated: input.truncated,
         omittedFiles: input.omittedFiles,
+        specs_read: specs.map((s) => s.path),
+        specs_missing: specsMissing,
         dropped: grounded.dropped.map((d) => ({ kind: d.kind, reason: d.reason })),
         clamped: grounded.clamped.map((d) => ({ kind: d.kind, reason: d.reason })),
       },

@@ -41,8 +41,8 @@ export interface BriefFacts {
   files: BriefFile[];
   prBody: string | null;
   issue: { title: string; body: string | null } | null;
-  /** Attached spec texts; null = none (always null for now). */
-  specs: string[] | null;
+  /** Attached project-context documents that were readable. */
+  specs: { path: string; text: string }[];
 }
 
 export interface BriefInput {
@@ -120,8 +120,8 @@ function render(f: BriefFacts, o: Opts): string {
     const text = `Title: ${f.issue.title}${f.issue.body?.trim() ? `\n\n${f.issue.body.trim()}` : ''}`;
     parts.push(`## Linked Issue\n${wrapUntrusted('linked_issue', text)}`);
   }
-  if (o.specs && f.specs?.length) {
-    parts.push(`## Project specs\n${f.specs.map((s, i) => wrapUntrusted(`spec-${i}`, s)).join('\n\n')}`);
+  if (o.specs && f.specs.length) {
+    parts.push(`## Project specs\n${f.specs.map((s) => wrapUntrusted(`project_specs: ${s.path}`, s.text)).join('\n\n')}`);
   }
   return parts.join('\n\n');
 }
@@ -152,7 +152,7 @@ export function buildBriefInput(f: BriefFacts): BriefInput {
   else if (f.files.every((x) => x.role == null)) missing.push('smart_diff_roles');
   if (!f.prBody?.trim() || !opts.description) missing.push('pr_description');
   if (!f.issue || !opts.issue) missing.push('linked_issue');
-  missing.push('project_specs');
+  if (f.specs.length === 0) missing.push('project_specs');
 
   return {
     messages: [

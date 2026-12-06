@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { MockLLMProvider } from '../src/adapters/mocks.js';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { MockGitClient, MockLLMProvider } from '../src/adapters/mocks.js';
 import { ConfigError } from '../src/platform/errors.js';
 import { BriefService } from '../src/modules/brief/service.js';
 import type { BriefStore, StoredBrief } from '../src/modules/brief/repository.js';
@@ -35,7 +38,7 @@ const fixture = {
   ],
 };
 
-function setup(opts: { focus?: unknown[]; patch?: string; headSha?: string; llm?: () => Promise<unknown>; intent?: unknown; seed?: StoredBrief } = {}) {
+function setup(opts: { focus?: unknown[]; patch?: string; headSha?: string; llm?: () => Promise<unknown>; intent?: unknown; seed?: StoredBrief; agents?: unknown[]; skillsByAgent?: Record<string, unknown[]>; cloneDir?: string } = {}) {
   const mock = new MockLLMProvider('openai', {
     structured: opts.focus ? { ...fixture, risks: [], review_focus: opts.focus } : fixture,
   });
@@ -61,6 +64,11 @@ function setup(opts: { focus?: unknown[]; patch?: string; headSha?: string; llm?
       },
       getIndexState: async () => ({ status: 'full' }),
     },
+    agentsRepo: {
+      listEnabled: async () => opts.agents ?? [],
+      linkedSkills: async (id: string) => opts.skillsByAgent?.[id] ?? [],
+    },
+    git: Object.assign(new MockGitClient(), { clonePathFor: () => opts.cloneDir ?? '/nonexistent-clone' }),
     llm: opts.llm ?? (async () => mock),
     github: async () => {
       throw new ConfigError('no token');
@@ -191,5 +199,47 @@ describe('BriefService', () => {
     expect(prompt).not.toContain('@@');
     expect(prompt).not.toContain('added line body');
     expect(info.mock.calls[0]![0].clamped).toEqual([{ kind: 'review_focus', reason: 'line_clamped' }]);
+  });
+
+  it('test_specs_dedup_enabled_only', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brief-specs-'));
+    mkdirSync(join(dir, 'docs'));
+    writeFileSync(join(dir, 'docs/a.md'), 'DOC-A');
+    writeFileSync(join(dir, 'docs/b.md'), 'DOC-B');
+    writeFileSync(join(dir, 'docs/off.md'), 'DOC-OFF');
+    const { svc, mock, info } = setup({
+      cloneDir: dir,
+      agents: [
+        { id: 'a1', contextDocPaths: ['docs/a.md'] },
+        { id: 'a2', contextDocPaths: ['docs/a.md'] },
+      ],
+      skillsByAgent: {
+        a1: [
+          { skill: { enabled: true, contextDocPaths: ['docs/a.md', 'docs/b.md'] } },
+          { skill: { enabled: false, contextDocPaths: ['docs/off.md'] } },
+        ],
+      },
+    });
+    await svc.generate(WS, PR);
+    expect(info.mock.calls[0]![0].specs_read).toEqual(['docs/a.md', 'docs/b.md']);
+    const prompt = JSON.stringify(mock.calls[0]!.req);
+    expect(prompt).toContain('DOC-A');
+    expect(prompt).not.toContain('DOC-OFF');
+    expect(prompt.split('DOC-A')).toHaveLength(2); // read once
+  });
+
+  it('test_specs_read_missing_logged', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'brief-specs-'));
+    writeFileSync(join(dir, 'good.md'), 'GOOD');
+    const { svc, mock, info } = setup({
+      cloneDir: dir,
+      agents: [{ id: 'a1', contextDocPaths: ['good.md', '../etc/passwd'] }],
+    });
+    const res = await svc.generate(WS, PR);
+    if (res.status !== 'ready') throw new Error('expected ready');
+    expect(info.mock.calls[0]![0]).toMatchObject({ specs_read: ['good.md'], specs_missing: ['../etc/passwd'] });
+    expect(res.brief.missing).not.toContain('project_specs');
+    expect(mock.calls.filter((c) => c.method === 'completeStructured')).toHaveLength(1);
+    expect(mock.calls).toHaveLength(1);
   });
 });
