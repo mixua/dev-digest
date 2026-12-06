@@ -42,14 +42,16 @@ export class BlastService {
         prId,
         repoId: pull.repoId,
         changedFiles: changedFiles.length,
-        indexSource: result.factsByFile ? 'persistent_index' : 'fallback',
+        indexSource: result.degraded ? 'fallback' : 'persistent_index',
         indexStatus: state.status,
         degraded: out.degraded,
         reason: out.degraded_reason,
         callers: out.downstream.reduce((n, g) => n + g.callers.length, 0),
         durationMs: Date.now() - started,
       },
-      'blast: read precomputed index (no parse, no LLM)',
+      !result.degraded
+        ? 'blast: read precomputed index (no parse, no LLM)'
+        : 'blast: index unavailable, degraded ripgrep fallback (no LLM)',
     );
     return out;
   }

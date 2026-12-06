@@ -260,6 +260,7 @@ export class RepoIntelService implements RepoIntel {
     const callerRows: BlastCallerRow[] = [];
     const endpoints = new Set<string>();
     const callerSeen = new Set<string>();
+    const fallbackCount = new Map<string, number>();
 
     for (const sym of changedSymbols) {
       let refs;
@@ -274,6 +275,10 @@ export class RepoIntelService implements RepoIntel {
         const callerName = enclosingSymbolName(allSymbols, r.fromPath, r.line);
         const key = `${r.fromPath}|${callerName}|${sym.name}`;
         if (callerSeen.has(key)) continue;
+        // Same per-symbol cap as the persistent path.
+        const n = fallbackCount.get(sym.name) ?? 0;
+        if (n >= MAX_CALLERS_PER_SYMBOL) break;
+        fallbackCount.set(sym.name, n + 1);
         callerSeen.add(key);
         callerRows.push({
           file: r.fromPath,
