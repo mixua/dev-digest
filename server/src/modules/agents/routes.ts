@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { assertDocPath } from '../project-context/path-guard.js';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { CiFailOn, Provider, ReviewStrategy, SetContextDocsBody } from '@devdigest/shared';
@@ -122,6 +123,7 @@ export default async function agentsRoutes(appBase: FastifyInstance) {
     { schema: { params: IdParams, body: SetContextDocsBody } },
     async (req) => {
       const { workspaceId } = await getContext(app.container, req);
+      req.body.paths.forEach(assertDocPath);
       const agent = await service.setContextDocs(workspaceId, req.params.id, req.body.paths);
       if (!agent) throw new NotFoundError('Agent not found');
       return agent;

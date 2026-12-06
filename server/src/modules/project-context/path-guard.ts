@@ -13,6 +13,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ValidationError } from '../../platform/errors.js';
+import { EXCLUDED_DIR_NAMES } from './constants.js';
 
 /**
  * Validate that `relPath` resolves to a location inside `cloneRoot` and that
@@ -70,6 +71,12 @@ export async function assertInsideCloneForWrite(
     // Happy path: the file already exists — full realpath check.
     realTarget = await fs.realpath(resolved);
   } catch {
+    // realpath failed: ENOENT or a dangling symlink. Refuse anything that exists
+    // but is not a regular file (a dangling symlink would let writeFile escape).
+    const st = await fs.lstat(resolved).catch(() => null);
+    if (st && !st.isFile()) {
+      throw new ValidationError(`Path "${relPath}" is not a regular file`);
+    }
     // File does not exist yet — check the parent directory instead.
     const parentDir = path.dirname(resolved);
     const realParent = await safeRealpath(parentDir, `parent of "${relPath}"`);
@@ -90,6 +97,23 @@ export async function assertInsideCloneForWrite(
 // ---------------------------------------------------------------------------
 // Helpers (not exported — implementation detail)
 // ---------------------------------------------------------------------------
+
+/**
+ * Doc-path policy: relative, no `..`, `.md` only, no dot-directory
+ * (`.git`, `.claude`, ...) or excluded-dir (`node_modules`) segment.
+ * String-only; throws ValidationError.
+ */
+export function assertDocPath(relPath: string): void {
+  rejectDangerousRelPath(relPath);
+  const segments = path.normalize(relPath).split(path.sep);
+  const dirs = segments.slice(0, -1);
+  if (
+    !relPath.toLowerCase().endsWith('.md') ||
+    dirs.some((d) => d.startsWith('.') || (EXCLUDED_DIR_NAMES as readonly string[]).includes(d))
+  ) {
+    throw new ValidationError(`Only .md documents outside hidden/excluded directories are allowed: "${relPath}"`);
+  }
+}
 
 /**
  * Reject a relPath that is absolute or that, when normalised, contains a `..`

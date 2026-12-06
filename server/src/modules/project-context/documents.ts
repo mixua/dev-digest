@@ -15,8 +15,10 @@
 
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { ValidationError } from '../../platform/errors.js';
 import type { GitClient, RepoRef } from '../../vendor/shared/adapters.js';
 import {
+  assertDocPath,
   assertInsideClone,
   assertInsideCloneForWrite,
 } from './path-guard.js';
@@ -39,6 +41,7 @@ export async function readDocument(
   repoRef: RepoRef,
   filePath: string,
 ): Promise<string> {
+  assertDocPath(filePath);
   const cloneRoot = git.clonePathFor(repoRef);
 
   // assertInsideClone requires the file to already exist (it realpaths the
@@ -76,6 +79,7 @@ export async function writeDocument(
   filePath: string,
   text: string,
 ): Promise<void> {
+  assertDocPath(filePath);
   const cloneRoot = git.clonePathFor(repoRef);
 
   // assertInsideCloneForWrite realpaths the parent dir when the target file
@@ -93,6 +97,12 @@ export async function writeDocument(
     throw new Error(
       `Cannot write "${filePath}": parent directory does not exist (${parentDir})`,
     );
+  }
+
+  // Refuse to write through a symlink (TOCTOU-narrowing; realpath already resolved it).
+  const st = await fs.lstat(validatedPath).catch(() => null);
+  if (st && !st.isFile()) {
+    throw new ValidationError(`Cannot write "${filePath}": not a regular file`);
   }
 
   await fs.writeFile(validatedPath, text, 'utf8');

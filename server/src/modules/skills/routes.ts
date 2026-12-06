@@ -1,4 +1,5 @@
 import type { FastifyInstance } from 'fastify';
+import { assertDocPath } from '../project-context/path-guard.js';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import { SetContextDocsBody, SkillType, SkillSource } from '@devdigest/shared';
@@ -91,6 +92,7 @@ export default async function skillsRoutes(appBase: FastifyInstance) {
     { schema: { params: IdParams, body: SetContextDocsBody } },
     async (req) => {
       const { workspaceId } = await getContext(app.container, req);
+      req.body.paths.forEach(assertDocPath);
       const skill = await service.setContextDocs(workspaceId, req.params.id, req.body.paths);
       if (!skill) throw new NotFoundError('Skill not found');
       return skill;

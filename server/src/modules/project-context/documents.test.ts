@@ -189,3 +189,33 @@ describe('writeDocument', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('doc-path policy and symlink safety', () => {
+  it('rejects non-.md and hidden-dir paths for read and write; allows docs/a.md', async () => {
+    const root = await makeTmpDir();
+    await fs.mkdir(path.join(root, 'docs'));
+    await fs.mkdir(path.join(root, '.git'));
+    await fs.mkdir(path.join(root, 'src'));
+    await fs.writeFile(path.join(root, '.env'), 'SECRET=1');
+    await fs.writeFile(path.join(root, '.git/config'), 'x');
+    await fs.writeFile(path.join(root, 'src/x.ts'), 'x');
+    await fs.writeFile(path.join(root, 'docs/a.md'), 'ok');
+    const git = makeGit(root);
+    for (const p of ['.env', '.git/config', 'src/x.ts', '.git/a.md']) {
+      await expect(readDocument(git, REPO_REF, p)).rejects.toBeInstanceOf(ValidationError);
+      await expect(writeDocument(git, REPO_REF, p, 'x')).rejects.toBeInstanceOf(ValidationError);
+    }
+    expect(await readDocument(git, REPO_REF, 'docs/a.md')).toBe('ok');
+  });
+
+  it('refuses to write through a dangling symlink pointing outside the clone', async () => {
+    const root = await makeTmpDir();
+    const outside = await makeTmpDir();
+    await fs.mkdir(path.join(root, 'docs'));
+    const target = path.join(outside, 'evil.md');
+    await fs.symlink(target, path.join(root, 'docs/link.md'));
+    const git = makeGit(root);
+    await expect(writeDocument(git, REPO_REF, 'docs/link.md', 'pwn')).rejects.toBeInstanceOf(ValidationError);
+    await expect(fs.access(target)).rejects.toThrow();
+  });
+});
