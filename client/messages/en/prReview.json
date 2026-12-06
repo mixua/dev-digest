@@ -56,12 +56,27 @@
     "blockers": " · {count} blockers"
   },
   "smartDiff": {
-    "coreLabel": "Core",
+    "coreLabel": "Core logic",
+    "testsLabel": "Tests",
+    "docsLabel": "Docs",
+    "coreHint": "Business logic and main changes",
+    "testsHint": "Test files",
+    "wiringHint": "Config, routing and glue code",
+    "docsHint": "Documentation",
+    "boilerplateHint": "Lock files and generated code",
+    "reviewerOrdered": "Reviewer-ordered diff",
+    "smartOrder": "Smart",
+    "originalOrder": "Original",
+    "summary": "{files, plural, one {# file} other {# files}} · +{add} −{del}",
+    "findingsDot": "Has findings",
+    "findingsOutsidePatch": "Findings outside the diff",
     "wiringLabel": "Wiring",
     "boilerplateLabel": "Boilerplate",
     "largeTitle": "This PR is large ({lines} changed lines)",
     "largeBody": "Consider splitting it into smaller, focused PRs for easier review:",
-    "filesCount": "{count} files",
+    "filesCount": "{count, plural, one {# file} other {# files}}",
+    "showComments": "Show comments",
+    "hideComments": "Hide comments",
     "findingLines": "{count} finding-lines",
     "groupedByRole": "Smart Diff · grouped by role"
   },
@@ -122,5 +137,16 @@
     "body": "Delete this run from history? (its logs are removed too)",
     "reviewBody": "Delete this \"{agent}\" review run and its findings?",
     "confirm": "Delete"
+  },
+  "overview": {
+    "descriptionLabel": "Description"
+  },
+  "intent": {
+    "sectionLabel": "Intent",
+    "recompute": "Recompute",
+    "recomputeAriaLabel": "Recompute PR intent",
+    "inScopeLabel": "In scope",
+    "outOfScopeLabel": "Out of scope",
+    "error": "Could not load intent. Click Recompute to try again."
   }
 }

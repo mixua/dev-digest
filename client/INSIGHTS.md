@@ -18,8 +18,12 @@ so the next agent/session doesn't relearn it. Append-only — see the
 - **2026-06-14** — Cross-route shared components live in `src/components/<Name>/` with an `index.ts` barrel, imported via `@/components/<Name>` (e.g. `diff-viewer`, `page-shell`). Vendored UI primitives (`Badge`, `CircularScore`) live in `src/vendor/ui` under `@devdigest/ui` — different home. Evidence: `client/src/components/diff-viewer/`.
 - **2026-06-14** — The PR-list table is driven by two parallel constants that MUST stay length-aligned: `COLUMN_KEYS` (header keys + order) and `GRID` (CSS grid-template tracks). Adding a column = add to both AND render a matching cell in `PRRow.tsx`, else header/cells misalign silently. Evidence: `client/src/app/repos/[repoId]/pulls/constants.ts`.
 - **2026-06-14** — i18n has only the `en` locale (`client/messages/en/`); new UI strings need a key under the right namespace file (e.g. `prReview.json`, `runs.json`) read via `useTranslations("<ns>")`. A missing key renders the raw key, not an error.
+- **2026-12-06** — The green/success color token is `var(--ok)` (not `--success`/`--green`, which don't exist; red is `--crit`, muted `--text-muted`). Evidence: `client/src/app/settings/[section]/_components/SettingsView/_components/SettingsApiKeys/styles.ts:15,24`.
 
 ## Tool & Library Notes
+
+- **2026-12-06** — `pnpm build` writes into the same `.next/` the running `pnpm dev` uses — stop the dev server before a build check and restart it after, or the dev server breaks/exits. Evidence: `client/package.json` (`build`/`dev` scripts).
+- **2026-12-06** — Playwright walks on the PR page: "Run Review" opens a dropdown (pick "Run all enabled agents" or an agent), and starting a run switches to the Findings tab (`onRunStart`); the "Files changed" tab text includes its count, so match it with `/^Files changed/`, not `exact`. Evidence: `client/src/app/repos/[repoId]/pulls/[number]/page.tsx:136`.
 
 ## Recurring Errors & Fixes
 

@@ -3,9 +3,12 @@
 "use client";
 
 import React from "react";
-import { commentTargetFor, type CommentThread, type DiffCommentApi, cs } from "../comments";
+import type { ReactNode } from "react";
+import type { FindingRecord } from "@devdigest/shared";
+import { SEV, SeverityBadge } from "@devdigest/ui";
+import { commentTargetFor, worstSeverity, type CommentThread, type DiffCommentApi, cs } from "../comments";
 import { type Line } from "../helpers";
-import { s, lineRowFor, lineSignFor } from "../styles";
+import { s, lineRowFor, lineSignFor, withStripe } from "../styles";
 import { CommentThreadView } from "../CommentThreadView";
 import { InlineComposer } from "../InlineComposer";
 
@@ -14,11 +17,15 @@ export function CodeLine({
   path,
   threads,
   commenting,
+  findings,
+  renderFinding,
 }: {
   ln: Line;
   path: string;
   threads: CommentThread[];
   commenting?: DiffCommentApi;
+  findings?: FindingRecord[];
+  renderFinding?: (f: FindingRecord) => ReactNode;
 }) {
   const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
@@ -31,6 +38,7 @@ export function CodeLine({
     );
   }
 
+  const worst = findings && findings.length > 0 ? worstSeverity(findings) : null;
   const sign = ln.kind === "add" ? "+" : ln.kind === "del" ? "−" : "";
   const target = commenting?.canComment ? commentTargetFor(ln) : null;
   const showAdd = hover && !!target && !composing;
@@ -41,7 +49,7 @@ export function CodeLine({
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
-      <div style={lineRowFor(ln.kind)}>
+      <div style={worst ? withStripe(lineRowFor(ln.kind), SEV[worst].c) : lineRowFor(ln.kind)}>
         <span className="mono tnum" style={{ ...s.lineNo, position: "relative" }}>
           {showAdd && target && (
             <button
@@ -62,6 +70,11 @@ export function CodeLine({
         <span className="mono" style={s.lineText}>
           {ln.text || " "}
         </span>
+        {worst && (
+          <span style={s.rowBadge}>
+            <SeverityBadge severity={worst} compact />
+          </span>
+        )}
       </div>
 
       {commenting &&
@@ -69,6 +82,14 @@ export function CodeLine({
         threads.map((th) => (
           <CommentThreadView key={th.rootId} thread={th} commenting={commenting} path={path} />
         ))}
+
+      {renderFinding && findings && findings.length > 0 && commenting?.showComments !== false && (
+        <div style={s.findingsRail}>
+          {findings.map((f) => (
+            <React.Fragment key={f.id}>{renderFinding(f)}</React.Fragment>
+          ))}
+        </div>
+      )}
 
       {commenting && composing && target && (
         <InlineComposer

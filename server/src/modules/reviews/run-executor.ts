@@ -8,6 +8,7 @@ import type { ReviewRepository, FindingRow, PullRow, ReviewRow } from './reposit
 import { REVIEW_STRATEGY } from './constants.js';
 import { formatSkillForPrompt, taskLine } from './helpers.js';
 import { loadDiff } from './diff-loader.js';
+import { IntentService } from '../intent/service.js';
 
 /** Thrown by a run when the user cancels it mid-flight (between map files). */
 export class RunCancelledError extends Error {
@@ -104,6 +105,30 @@ export class ReviewRunExecutor {
     }
     runLog.info(`Diff ready — ${diff.files.length} changed file(s); starting ${jobs.length} agent run(s)`);
 
+    // Intent computed ONCE per run. Best-effort: failure never fails the run.
+    let intentBlock: string | undefined;
+    try {
+      let intent = await this.repo.getIntent(pull.id);
+      if (!intent) {
+        intent = await new IntentService(this.container, logger).computeForRun(workspaceId, pull, repo, diff);
+        runLog.info('intent: computed and stored for PR', { prId: pull.id, intent: intent.intent });
+      } else {
+        runLog.info('intent: loaded from store (no LLM call)', { prId: pull.id, intent: intent.intent });
+      }
+      const scopeLines = (label: string, items: string[]) =>
+        items.length > 0 ? `${label}:\n${items.map((i) => `- ${i}`).join('\n')}` : '';
+      const inScopeSection = scopeLines('In scope', intent.in_scope);
+      const outScopeSection = scopeLines('Out of scope', intent.out_of_scope);
+      intentBlock = [
+        `Intent: ${intent.intent}`,
+        ...(inScopeSection ? [inScopeSection] : []),
+        ...(outScopeSection ? [outScopeSection] : []),
+        'Rule: Do not comment outside this scope. If you spot a serious problem that is OUT OF SCOPE, emit exactly ONE signal finding for it — not many.',
+      ].join('\n');
+    } catch (err) {
+      runLog.info(`intent: computation failed — continuing without intent block (${(err as Error).message})`);
+    }
+
     for (const { agent, runId } of jobs) {
       const agentStart = Date.now();
       logger?.info(
@@ -111,7 +136,7 @@ export class ReviewRunExecutor {
         `review: agent "${agent.name}" started (${agent.provider}/${agent.model})`,
       );
       try {
-        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog);
+        const outcome = await this.runOneAgent(workspaceId, pull, repo, diff, agent, runId, runLog, intentBlock);
         logger?.info(
           {
             runId,
@@ -143,6 +168,7 @@ export class ReviewRunExecutor {
     agent: AgentRow,
     runId: string,
     parentLog: RunLogger,
+    intentBlock?: string,
   ): Promise<RunOutcome> {
     const start = Date.now();
     // Narrow the fanned-out pre-work logger to THIS run; the shared diff/intent
@@ -209,6 +235,8 @@ export class ReviewRunExecutor {
         // PR author's description/body — untrusted; assemblePrompt wraps +
         // truncates it. Omitted when the PR has no body.
         ...(pull.body ? { prDescription: pull.body } : {}),
+        // Intent block (once per run, best-effort); reviewer-core wraps it as untrusted.
+        ...(intentBlock ? { intent: intentBlock } : {}),
         task,
         ...(skillBodies.length ? { skills: skillBodies } : {}),
         sessionId: `${repo.owner}/${repo.name}#${pull.number}:${agent.name}`,

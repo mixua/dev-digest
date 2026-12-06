@@ -64,6 +64,30 @@ export const s = {
     color: "var(--text-primary)",
     paddingRight: 12,
   } satisfies CSSProperties,
+  findingsDot: {
+    width: 8,
+    height: 8,
+    borderRadius: "50%",
+    background: "var(--crit)",
+    flexShrink: 0,
+  } satisfies CSSProperties,
+  findingsRail: { margin: "6px 14px 8px 58px", display: "flex", flexDirection: "column", gap: 8 } satisfies CSSProperties,
+  findingsOutside: {
+    borderTop: "1px solid var(--border)",
+    margin: "4px 14px 4px 14px",
+    paddingTop: 10,
+    display: "flex",
+    flexDirection: "column",
+    gap: 8,
+  } satisfies CSSProperties,
+  findingsTitle: {
+    fontSize: 11,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.06em",
+    color: "var(--text-muted)",
+  } satisfies CSSProperties,
+  rowBadge: { flexShrink: 0, alignSelf: "center", paddingRight: 10 } satisfies CSSProperties,
 } as const;
 
 /** Chevron rotates 90deg when the file card is open. */
@@ -89,4 +113,9 @@ export function lineSignFor(kind: Line["kind"]): CSSProperties {
     color: kind === "add" ? "var(--code-add-text)" : kind === "del" ? "var(--code-del-text)" : "var(--text-muted)",
     flexShrink: 0,
   };
+}
+
+/** Row style with a 3px severity stripe on the left (longhand only). */
+export function withStripe(base: CSSProperties, color: string): CSSProperties {
+  return { ...base, borderLeftWidth: 3, borderLeftStyle: "solid", borderLeftColor: color };
 }

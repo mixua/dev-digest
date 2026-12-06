@@ -27,3 +27,6 @@ test-results/
 # course homework instructions
 HOMEWORK_*
 course_artefacts/
+
+# pr-self-review local gate state
+.pr-self-review.json
