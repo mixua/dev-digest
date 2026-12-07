@@ -21,7 +21,7 @@ They sit in separate places, and nothing turns them into risks or a reading orde
 - Non-goal: sending diff hunks or file contents to the model.
 - Non-goal: Graph view, Prior PRs / PR history content (`history` stays empty).
 - Non-goal: changes to the Agent runs tab.
-- Non-goal: an embedded verdict/score ring in the brief. The page-level VerdictBanner is untouched.
+- Non-goal: removing or changing the page-level VerdictBanner, and any new LLM call for the verdict.
 - Non-goal: a workflow-retro inside the product.
 - Non-goal: regenerating automatically when the head SHA changes.
 
@@ -86,7 +86,7 @@ The facts (intent, blast summary, diff stats + changed line ranges + roles) are 
 
 ### Display
 - AC-21: WHEN a brief is displayed, the system shall show, in this order:
-  1. a header with `summary`, cost/tokens as `$<cost> · <in>→<out>` (cost left out when null) and the ↻ button;
+  1. a header with the latest-review verdict when one exists (AC-43), `summary`, cost/tokens as `$<cost> · <in>→<out>` (cost left out when null) and the ↻ button;
   2. two columns: Intent (in/out of scope) with Risk areas on the left, Blast radius on the right;
   3. **Review focus — read these first** with an item count.
 
@@ -97,6 +97,8 @@ The facts (intent, blast summary, diff stats + changed line ranges + roles) are 
 - AC-25: WHEN the brief's `missing` array is non-empty, the system shall show a "Data unavailable" line naming each missing input with a human-readable label.   _(observable: text lists e.g. "Intent, Project specs")_
 - AC-26: WHEN the saved brief has no risks, the system shall show "No notable risks flagged". WHEN it has no review-focus items, the system shall show "No focus suggested".   _(observable: empty-array fixtures)_
 - AC-27: The system shall take every user-visible brief label from the `brief` message namespace (English).   _(observable: no hardcoded strings in brief components; labels in `brief.json`)_
+- AC-43: WHERE the PR has at least one completed review, the PR Brief card header shall show the latest review's verdict, finding count and blocker count (e.g. "Request changes · 6 findings · 2 blockers") with the PR score ring. It shall use the same review data as the page-level VerdictBanner, with no LLM call.   _(observable: PR with a completed review → card header verdict text and score match the page banner; LLM call count unchanged)_
+- AC-44: WHEN the PR has no completed review, the PR Brief card shall render without a verdict block and without any error or placeholder for it.   _(observable: no-review fixture → no verdict/score element in the card; summary, risks and focus still render)_
 
 ### Interactions
 - AC-28: WHEN the user clicks a review-focus link whose file is among the PR's changed files, the system shall navigate to the Files changed tab with the file path and line in the URL (`?tab=diff&file=<path>&line=<n>`).   _(observable: URL after click)_
@@ -212,3 +214,4 @@ None. All blocking questions were answered (Q1–Q5, Q7 → A; Q6 → C, keeping
 - 2026-12-06 amend: changed line ranges input (AC-36, AC-37).
 - 2026-12-06 amend 2: P3 risk expand, risk navigation, file-not-in-diff (AC-38..40).
 - 2026-12-06 amend 3: project_specs from Project Context (AC-41, AC-42).
+- 2026-12-06 amend 4: VerdictBanner in the brief card (AC-43, AC-44).
