@@ -3,12 +3,14 @@ import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { BriefResponse } from "@devdigest/shared";
 import messages from "../../../../../../../../messages/en/brief.json";
+import prReviewMessages from "../../../../../../../../messages/en/prReview.json";
 import { ApiError } from "@/lib/api";
 import { PrBriefCard } from "./PrBriefCard";
 
-const mocks = vi.hoisted(() => ({ brief: vi.fn(), gen: vi.fn(), mutate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ brief: vi.fn(), gen: vi.fn(), mutate: vi.fn(), reviews: vi.fn() }));
 
 vi.mock("@/lib/hooks/brief", () => ({ useBrief: mocks.brief, useGenerateBrief: mocks.gen }));
+vi.mock("@/lib/hooks/reviews", () => ({ usePrReviews: mocks.reviews }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/repos/r1/pulls/7",
   useSearchParams: () => new URLSearchParams("tab=overview"),
@@ -48,17 +50,45 @@ const READY: BriefResponse = {
   },
 };
 
-function renderCard(data: BriefResponse, gen: Record<string, unknown> = {}) {
+function renderCard(data: BriefResponse, gen: Record<string, unknown> = {}, reviews: unknown[] = []) {
   mocks.brief.mockReturnValue({ data });
+  mocks.reviews.mockReturnValue({ data: reviews });
   mocks.gen.mockReturnValue({ mutate: mocks.mutate, isPending: false, isError: false, ...gen });
   return render(
-    <NextIntlClientProvider locale="en" messages={{ brief: messages }}>
+    <NextIntlClientProvider locale="en" messages={{ brief: messages, prReview: prReviewMessages }}>
       <PrBriefCard prId="1" repoId="r1" repoFullName="acme/app" headSha="abc" changedFiles={["src/a b.ts", "src/b.ts"]} />
     </NextIntlClientProvider>,
   );
 }
 
+const rev = (verdict: string, score: number, findings: unknown[]) => ({ verdict, score, summary: "r", agent_name: "Ag", findings });
+
 describe("PrBriefCard", () => {
+  it("test_brief_header_shows_latest_verdict", () => {
+    const reviews = [
+      rev("request_changes", 42, [{ severity: "CRITICAL", dismissed_at: null }, { severity: "LOW", dismissed_at: null }]),
+      rev("approve", 99, []),
+    ];
+    renderCard(READY, {}, reviews);
+    expect(screen.getByText("Request changes")).toBeInTheDocument();
+    expect(screen.queryByText("Approve")).not.toBeInTheDocument();
+    expect(screen.getByText(/2 findings · 1 blockers/)).toBeInTheDocument();
+    expect(screen.getByText("42")).toBeInTheDocument();
+    const verdict = screen.getByText("Request changes");
+    const summary = screen.getByText("Adds a thing.");
+    expect(verdict.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("test_brief_no_review_no_verdict", () => {
+    renderCard(READY, {}, []);
+    expect(screen.queryByText("Request changes")).not.toBeInTheDocument();
+    expect(screen.queryByText("Approve")).not.toBeInTheDocument();
+    expect(screen.queryByText(/findings/)).not.toBeInTheDocument();
+    expect(screen.getByText("Adds a thing.")).toBeInTheDocument();
+    expect(screen.getByText("High one")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "src/a b.ts:12" })).toBeInTheDocument();
+  });
+
   it("none state shows Generate and keeps live Intent/Blast cards", () => {
     renderCard({ status: "none" });
     expect(screen.getByText("live-intent-card")).toBeInTheDocument();

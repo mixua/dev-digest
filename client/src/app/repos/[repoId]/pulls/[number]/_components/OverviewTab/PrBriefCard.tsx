@@ -7,7 +7,10 @@ import { useTranslations } from "next-intl";
 import { Card, SectionLabel, Button, Skeleton } from "@devdigest/ui";
 import type { PrBrief, RiskSeverity } from "@devdigest/shared";
 import { useBrief, useGenerateBrief } from "@/lib/hooks/brief";
+import { usePrReviews } from "@/lib/hooks/reviews";
 import { ApiError } from "@/lib/api";
+import { VerdictBanner } from "../VerdictBanner";
+import { verdictBannerProps } from "../VerdictBanner/verdict.utils";
 import { IntentCard } from "./IntentCard";
 import { BlastRadiusCard } from "./BlastRadiusCard";
 import { s, brief as b } from "./styles";
@@ -166,6 +169,9 @@ export function PrBriefCard({ prId, repoId, repoFullName, headSha, changedFiles 
   const ctx = useRefCtx(changedFiles, repoFullName, headSha);
   const { data } = useBrief(prId);
   const gen = useGenerateBrief(prId);
+  const { data: reviews } = usePrReviews(prId);
+  const latest = reviews?.find((r) => r.verdict);
+  const verdictProps = latest ? verdictBannerProps(latest) : null;
   const ready = data?.status === "ready" ? data : null;
   const pending = gen.isPending;
 
@@ -216,6 +222,7 @@ export function PrBriefCard({ prId, repoId, repoFullName, headSha, changedFiles 
 
         {ready && !pending && (
           <div style={b.list}>
+            {verdictProps && <VerdictBanner {...verdictProps} />}
             <p style={b.summary}>{ready.brief.summary}</p>
             <div style={b.muted}>
               {ready.meta.cost_usd == null
