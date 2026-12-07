@@ -276,6 +276,31 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
     - `test_specs_dedup_enabled_only` (service): the same path on 2 agents + 1 skill is read once; disabled skills and agents are ignored;
     - `test_specs_read_missing_logged` (service): one readable path + one `../etc/passwd` path give `specs_read=[good]` and `specs_missing=[bad]` in the log, with `llm.calls.length === 1`.
 
+### Amend 4 — AC-43, AC-44, AC-21 header order (verdict in the brief card) · Execution: single-agent
+- [ ] **T10 latest-review verdict in the brief header [AC-43, AC-44, AC-21]**
+  - **AC-IDs:** AC-43, AC-44, AC-21 (header order: verdict → summary → cost/tokens → ↻)
+  - **Action:**
+    1. **Shared helper.** Add `verdictBannerProps(review)` in `_components/VerdictBanner/verdict.utils.ts`, returning `{verdict, summary, score, findingsCount, blockers, agentName} | null` (null when `!review.verdict`). Move the blockers rule out of `ReviewRunAccordion.tsx:61-62` into it unchanged: `severity === "CRITICAL" && !dismissed_at`.
+    2. **ReviewRunAccordion.** Spread the helper result into its existing `<VerdictBanner>` (`:144`). No behaviour change; drop the local `blockers` calc only if nothing else uses it (`:104` does, so read it from the helper result).
+    3. **PrBriefCard.** Call `usePrReviews(prId)`: same `["reviews", prId]` query as the page, so it adds no fetch and no LLM call. Take `latest = reviews?.find(r => r.verdict)` (reviews come newest-first) and `props = latest && verdictBannerProps(latest)`.
+       - If `props` is set, render `<VerdictBanner {...props} />` (it already draws the score ring) as the first header row, above `summary`.
+       - Otherwise render nothing for it: no placeholder, no error (AC-44).
+  - **Module/Type:** client / ui · **Skills:** react-best-practices, frontend-architecture, react-testing-library
+  - **Owned paths:**
+    - `.../_components/OverviewTab/{PrBriefCard.tsx,PrBriefCard.test.tsx}`
+    - `.../_components/VerdictBanner/{verdict.utils.ts,verdict.utils.test.ts}`
+    - `.../_components/ReviewRunAccordion/ReviewRunAccordion.tsx`
+  - **Depends-on:** T6, T8 (done) · **Risk:** low
+  - **Known gotchas:**
+    - `import type` only from `@devdigest/shared`; `Verdict` is a type cast as in ReviewRunAccordion.
+    - The card test must mock `usePrReviews` along with `useBrief`.
+    - Run the ReviewRunAccordion/FindingsTab tests to prove the refactor is a no-op.
+  - **Acceptance:** `cd client && pnpm typecheck && pnpm exec vitest run PrBriefCard verdict.utils FindingsTab ReviewRunAccordion` green. Named tests:
+    - `test_verdict_props_blockers` (utils): CRITICAL non-dismissed findings count as blockers; dismissed and lower severities don't; no verdict returns `null`;
+    - `test_brief_header_shows_latest_verdict` (card): with 2 reviews, the newest one's verdict text, "N findings · M blockers" and score render in the card header, before the summary;
+    - `test_brief_no_review_no_verdict` (card): with an empty reviews list, no verdict or score element appears, while summary, risks and focus still render.
+  - Live: the card header verdict and score match the Agent runs tab banner of the newest review, with no new POST.
+
 ## AC → task → test traceability
 | AC | Task(s) | Test(s) |
 |---|---|---|
@@ -299,7 +324,7 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
 | AC-18 | T3 | `test_order_and_cap` |
 | AC-19 | T4 | `test_one_llm_call` (asserts log fields) |
 | AC-20 | T1, T5 | `test_contract_parity`; `test_get_none_then_ready` (response schema) |
-| AC-21 | T6 | `test_ready_layout_header` |
+| AC-21 | T6, T10 | `test_ready_layout_header`; `test_brief_header_shows_latest_verdict` (verdict first) |
 | AC-22 | T6 | `test_risk_icon_text` |
 | AC-23 | T6 | `test_focus_link_href` |
 | AC-24 | T6 | `test_ready_layout_header` (Intent/Blast cards present) |
@@ -321,3 +346,5 @@ Parallel: {T1, T7} → {T2, T3, T6, T7} → T4 → T5. T6 builds against the con
 | AC-40 | T8 | `test_not_in_diff_label_blob_link` |
 | AC-41 | T9 | `test_specs_wrapped_untrusted`, `test_specs_dedup_enabled_only`, `test_specs_dropped_first_over_budget` |
 | AC-42 | T9 | `test_specs_read_missing_logged` |
+| AC-43 | T10 | `test_brief_header_shows_latest_verdict`, `test_verdict_props_blockers` |
+| AC-44 | T10 | `test_brief_no_review_no_verdict` |
