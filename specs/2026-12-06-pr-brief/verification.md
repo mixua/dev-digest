@@ -78,3 +78,13 @@ T8 cosmetics (pr-self-review): stable list keys ✔ · `Intl.NumberFormat` cost 
 Mentor checklist (Project Context, ported from L05 lab): agent Context tab ✔ · skill Context tab ✔ · `GET /repos/:id/context` + `POST /repos/:id/context/reindex` ✔ · Project Context page (Reindex) ✔ · `context_doc_paths` (schema, migration 0013, both contracts) ✔ · run-executor injection (live trace `specs_read`, log "Project context: 1 spec(s) injected") ✔ · `docs/retros/ledger.md` ✔ · AC-IDs in every plan task + AC-1..AC-42 traceability table ✔.
 
 **Summary: 42 / 42 PASS · 0 PARTIAL · 0 MISSING.**
+
+### Amend 4 — VerdictBanner in the brief card (2026-12-07)
+
+| AC | Task | Test | Commit | Status |
+|---|---|---|---|---|
+| 21 (verdict first in header) | T6, T10 | CARD `test_brief_header_shows_latest_verdict`; live PR #10: verdict above summary | b1971c5 | PASS |
+| 43 | T10 | CARD `test_brief_header_shows_latest_verdict`, `verdict.utils.test.ts` `test_verdict_props_blockers`; live "Comment · 2 findings · 1 blockers · General Reviewer", PR score 53, no POST | b1971c5 | PASS |
+| 44 | T10 | CARD `test_brief_no_review_no_verdict` (no verdict; summary, risk, focus link, Intent/Blast still render) | b1971c5 | PASS |
+
+**Summary: 44 / 44 PASS · 0 PARTIAL · 0 MISSING.**
