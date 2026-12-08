@@ -218,7 +218,18 @@ Supersedes: <link to the spec this replaces, or "none">
 
 ## Goals / Non-goals
 - Goal: <…>
-- Non-goal: <explicit boundary — what we are deliberately NOT doing>
+- Non-goal: <product-level choice we deliberately skip>
+
+## Out of scope
+- <explicit boundary of THIS feature: adjacent features, tabs, modules, data and follow-ups
+  that are not touched — each with a one-line reason>
+
+## Inputs and provenance
+| Input | Provenance | If absent |
+|---|---|---|
+| <data the feature reads> | `[reused: <earlier feature>]` · `[deterministic: <source/endpoint>]` · `[new: <N LLM calls — feature id>]` | <behaviour / what is reported missing> |
+<plus the input budget with a unit (e.g. "≤ 8,000 input tokens, chars/4") and the truncation
+ order, when the feature calls a model.>
 
 ## User stories
 - As a <role>, I want <capability>, so that <outcome>.
@@ -259,6 +270,9 @@ Open question — never ship a spec that fails silently.
 - [ ] Every `AC-N` is a single EARS statement with an `observable:` verification hint.
 - [ ] Every edge case is covered by an `AC-N` or explicitly marked "accepted".
 - [ ] Goals / Non-goals state the scope boundary explicitly — what we are NOT doing.
+- [ ] `Out of scope` lists the adjacent features/modules/data deliberately left untouched.
+- [ ] `Inputs and provenance` tags every input (reused / deterministic / new LLM call), says what
+      happens when it is absent, and — if a model is called — states the budget with a unit.
 - [ ] No implementation detail leaked (no file paths, layers, function names, or code).
 - [ ] Untrusted inputs addressed (the section says what is wrapped, or "none").
 - [ ] Non-functional criteria carry concrete thresholds, not vague adjectives.
