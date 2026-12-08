@@ -110,9 +110,11 @@ export async function getTrace(runId: string): Promise<RunTrace> {
 
 /** GET /repos/:repoId/conventions → ConventionCandidate[] */
 export async function listConventions(repoId: string): Promise<ConventionCandidate[]> {
-  return request<ConventionCandidate[]>(
+  // API wraps rows as { candidates, meta }
+  const res = await request<{ candidates: ConventionCandidate[] }>(
     `/repos/${encodeURIComponent(repoId)}/conventions`,
   );
+  return res.candidates ?? [];
 }
 
 /** GET /pulls/:pullId/blast → BlastRadius */
