@@ -20,6 +20,8 @@ so the next agent/session doesn't relearn it. Append-only — see the
 
 ## Tool & Library Notes
 
+- **2026-12-07** — Project-context (L05) ported with `context_doc_paths` naming (lab: `attached_doc_paths`); migration is ours `0013_chunky_weapon_omega`. Run-time spec reads go through `project-context/documents.ts` + `path-guard.ts` (throws, supports writes), NOT `platform/contained-read.ts` (returns null, read-only). `reviews.it.test.ts` "runs a review" can flake under parallel `.it.test` load; passes alone. Evidence: `server/src/modules/reviews/run-executor.ts`.
+
 - **2026-06-14** — New DB columns: edit `db/schema/*.ts`, then `pnpm db:generate` (drizzle-kit) auto-generates `00NN_*.sql`. Never hand-write migration SQL; apply with `pnpm db:migrate`.
 - **2026-12-06** — `picomatch(list, { basename: true })` silently stops matching the slash-containing patterns in a mixed list (`**/dist/**` no longer matched `dist/app.js`). Compile two matchers per rule — slash-free patterns with `basename: true`, slash patterns with an explicit `**/` prefix and no basename — and OR them. `dot: true` is needed for `.github`/`.claude`/`.env*`. Evidence: `server/src/modules/reviews/smart-diff/classify.ts:5-7`.
 - **2026-12-06** — `latestReviewIdsPerAgent` moved to `modules/_shared/latest-reviews.ts` (re-exported from `pulls/findings.ts`); reuse it for any "latest review of each agent" scope instead of importing across modules — Smart Diff `finding_lines` uses it too. Evidence: `server/src/modules/reviews/smart-diff/build.ts:2`.

@@ -19,6 +19,7 @@ export function CodeLine({
   commenting,
   findings,
   renderFinding,
+  focused,
 }: {
   ln: Line;
   path: string;
@@ -26,9 +27,16 @@ export function CodeLine({
   commenting?: DiffCommentApi;
   findings?: FindingRecord[];
   renderFinding?: (f: FindingRecord) => ReactNode;
+  /** Deep-link target: scrolled into view on mount (best effort). */
+  focused?: boolean;
 }) {
+  const rowRef = React.useRef<HTMLDivElement>(null);
   const [hover, setHover] = React.useState(false);
   const [composing, setComposing] = React.useState(false);
+
+  React.useEffect(() => {
+    if (focused) rowRef.current?.scrollIntoView?.({ block: "center" });
+  }, [focused]);
 
   if (ln.kind === "hunk") {
     return (
@@ -45,6 +53,9 @@ export function CodeLine({
 
   return (
     <div
+      ref={rowRef}
+      id={ln.newNo != null ? `diff-line-${encodeURIComponent(path)}-${ln.newNo}` : undefined}
+      data-line={ln.newNo ?? undefined}
       style={cs.rowWrap}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}

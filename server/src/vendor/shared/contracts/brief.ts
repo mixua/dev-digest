@@ -126,10 +126,48 @@ export const SmartDiff = z.object({
 export type SmartDiff = z.infer<typeof SmartDiff>;
 
 // ---- Composed PR Brief (pr_brief.json) ----
+export const BriefMissingInput = z.enum([
+  'intent',
+  'blast',
+  'smart_diff_roles',
+  'diff_stats',
+  'pr_description',
+  'linked_issue',
+  'project_specs',
+]);
+export type BriefMissingInput = z.infer<typeof BriefMissingInput>;
+
+export const ReviewFocusItem = z.object({
+  file: z.string(),
+  line: z.number().int().min(1),
+  reason: z.string(),
+});
+export type ReviewFocusItem = z.infer<typeof ReviewFocusItem>;
+
 export const PrBrief = z.object({
-  intent: Intent,
-  blast: BlastRadius,
+  summary: z.string(),
+  intent: Intent.nullable(),
+  blast: BlastRadius.nullable(),
   risks: Risks,
+  review_focus: z.array(ReviewFocusItem).max(10),
   history: PrHistory,
+  missing: z.array(BriefMissingInput),
 });
 export type PrBrief = z.infer<typeof PrBrief>;
+
+export const BriefMeta = z.object({
+  head_sha: z.string(),
+  model: z.string(),
+  tokens_in: z.number().int(),
+  tokens_out: z.number().int(),
+  cost_usd: z.number().nullable(),
+  generated_at: z.string(),
+  stale: z.boolean(),
+});
+export type BriefMeta = z.infer<typeof BriefMeta>;
+
+export const BriefResponse = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('none') }),
+  z.object({ status: z.literal('ready'), brief: PrBrief, meta: BriefMeta }),
+]);
+export type BriefResponse = z.infer<typeof BriefResponse>;

@@ -65,6 +65,12 @@ export class SkillsService {
     return toSkillDto(row, (await this.repo.agentCounts(workspaceId)).get(id) ?? 0);
   }
 
+  /** Set ordered context-doc paths. No version bump. */
+  async setContextDocs(workspaceId: string, id: string, paths: string[]): Promise<Skill | undefined> {
+    const row = await this.repo.setContextDocs(workspaceId, id, paths);
+    return row ? toSkillDto(row) : undefined;
+  }
+
   async delete(workspaceId: string, id: string): Promise<boolean> {
     return this.repo.deleteById(workspaceId, id);
   }

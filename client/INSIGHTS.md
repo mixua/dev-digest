@@ -22,6 +22,8 @@ so the next agent/session doesn't relearn it. Append-only — see the
 
 ## Tool & Library Notes
 
+- **2026-12-07** — `toLocaleString()` without a locale makes tests flaky across dev machines (uk_UA yields NBSP separators, so `"≈ 2,450 tokens"` text matches fail). Pass `"en-US"` for user-visible numbers asserted in tests. Evidence: `client/src/app/repos/[repoId]/project-context/_components/ProjectContextView.tsx`.
+
 - **2026-12-06** — `pnpm build` writes into the same `.next/` the running `pnpm dev` uses — stop the dev server before a build check and restart it after, or the dev server breaks/exits. Evidence: `client/package.json` (`build`/`dev` scripts).
 - **2026-12-06** — Playwright walks on the PR page: "Run Review" opens a dropdown (pick "Run all enabled agents" or an agent), and starting a run switches to the Findings tab (`onRunStart`); the "Files changed" tab text includes its count, so match it with `/^Files changed/`, not `exact`. Evidence: `client/src/app/repos/[repoId]/pulls/[number]/page.tsx:136`.
 

@@ -26,9 +26,15 @@ vi.mock("@/lib/hooks/reviews", () => ({
   useFindingAction: () => ({ isPending: false, mutate: vi.fn() }),
 }));
 
+const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => nav.params }));
+
 import { DiffTab } from "./DiffTab";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  nav.params = new URLSearchParams();
+});
 
 const patch = "@@ -0,0 +1 @@\n+x";
 // GitHub order: lock, test, src
@@ -66,5 +72,15 @@ describe("DiffTab smart diff", () => {
     expect(screen.queryByText("Core logic")).not.toBeInTheDocument();
     const paths = screen.getAllByText(/\.(ts|yaml)$/).map((e) => e.textContent);
     expect(paths).toEqual(["pnpm-lock.yaml", "test/a.test.ts", "src/a.ts"]);
+  });
+
+  it("deep-link expands a file inside a collapsed group and scrolls to the line", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    nav.params = new URLSearchParams("tab=diff&file=pnpm-lock.yaml&line=1");
+    renderTab();
+    expect(screen.getByText("pnpm-lock.yaml")).toBeInTheDocument();
+    expect(document.getElementById("diff-line-pnpm-lock.yaml-1")).toHaveAttribute("data-line", "1");
+    expect(scroll).toHaveBeenCalledWith({ block: "center" });
   });
 });

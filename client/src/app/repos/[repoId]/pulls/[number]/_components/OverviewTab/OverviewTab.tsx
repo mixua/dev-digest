@@ -4,8 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { SectionLabel } from "@devdigest/ui";
 import { s } from "./styles";
-import { IntentCard } from "./IntentCard";
-import { BlastRadiusCard } from "./BlastRadiusCard";
+import { PrBriefCard } from "./PrBriefCard";
 
 interface OverviewTabProps {
   prBody: string | null | undefined;
@@ -13,17 +12,15 @@ interface OverviewTabProps {
   repoId: string;
   repoFullName: string | null;
   headSha: string | null | undefined;
+  changedFiles: string[];
 }
 
-export function OverviewTab({ prBody, prId, repoId, repoFullName, headSha }: OverviewTabProps) {
+export function OverviewTab({ prBody, prId, repoId, repoFullName, headSha, changedFiles }: OverviewTabProps) {
   const t = useTranslations("prReview");
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       {prId && (
-        <div style={s.grid}>
-          <IntentCard prId={prId} />
-          <BlastRadiusCard prId={prId} repoId={repoId} repoFullName={repoFullName} headSha={headSha} />
-        </div>
+        <PrBriefCard prId={prId} repoId={repoId} repoFullName={repoFullName} headSha={headSha} changedFiles={changedFiles} />
       )}
       {prBody && (
         <section>

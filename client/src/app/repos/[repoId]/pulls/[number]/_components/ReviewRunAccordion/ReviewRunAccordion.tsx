@@ -9,9 +9,10 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Icon, Badge } from "@devdigest/ui";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import type { ReviewRecord, RunSummary, Verdict } from "@devdigest/shared";
+import type { ReviewRecord, RunSummary } from "@devdigest/shared";
 import { FindingsPanel } from "../FindingsPanel";
 import { VerdictBanner } from "../VerdictBanner";
+import { verdictBannerProps } from "../VerdictBanner/verdict.utils";
 import { useDeleteReview } from "../../../../../../../lib/hooks/reviews";
 
 const VERDICT_COLOR: Record<string, string> = {
@@ -59,7 +60,8 @@ export function ReviewRunAccordion({
   const t = useTranslations("prReview");
   const [confirmDelete, setConfirmDelete] = React.useState(false);
   const findings = review.findings;
-  const blockers = findings.filter((f) => f.severity === "CRITICAL" && !f.dismissed_at).length;
+  const banner = verdictBannerProps(review);
+  const blockers = banner?.blockers ?? 0;
   const verdictColor = review.verdict ? VERDICT_COLOR[review.verdict] ?? "var(--text-muted)" : "var(--text-muted)";
 
   return (
@@ -139,17 +141,9 @@ export function ReviewRunAccordion({
 
       {open && (
         <div style={{ padding: "0 16px 16px" }}>
-          {review.verdict && (
+          {banner && (
             <div style={{ marginBottom: 16 }}>
-              <VerdictBanner
-                verdict={review.verdict as Verdict}
-                summary={review.summary}
-                score={review.score}
-                findingsCount={findings.length}
-                blockers={blockers}
-                agentName={review.agent_name}
-                run={review.run_id ? runById?.get(review.run_id) : undefined}
-              />
+              <VerdictBanner {...banner} run={review.run_id ? runById?.get(review.run_id) : undefined} />
             </div>
           )}
           <FindingsPanel

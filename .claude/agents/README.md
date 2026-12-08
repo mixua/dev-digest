@@ -9,7 +9,8 @@ trigger rules ("Use proactively when…").
 |-------|-------|------|--------------|
 | [`researcher`](./researcher.md) | sonnet | Read-only research (project + internet), strict structured output | No |
 | [`brainstorm`](./brainstorm.md) | opus | Read-only — compares 2–4 grounded options before planning, recommends one | No |
-| [`planner`](./planner.md) | opus | Read-only architect — returns a structured Development Plan (caller saves it) | No |
+| [`spec-creator`](./spec-creator.md) | opus | SDD spec author — 6 clarification categories, EARS ACs, writes only `specs/`; delegates research to `researcher` | Yes (`Agent`) |
+| [`implementation-planner`](./implementation-planner.md) | opus | Plans an approved spec — tasks → AC-IDs, DAG, owned paths; asks single- vs multi-agent; writes only the plan file | Yes (`Agent`) |
 | [`implementer`](./implementer.md) | sonnet | Implements ONE task from a plan (backend or UI), self-verifies | Yes |
 | [`test-writer`](./test-writer.md) | sonnet | Writes unit + integration tests (backend + reviewer-core), self-verifies | Yes |
 | [`architecture-reviewer`](./architecture-reviewer.md) | opus | Read-only structural/architecture review of a diff or file set | No |
@@ -22,7 +23,7 @@ trigger rules ("Use proactively when…").
 ```
 you / main session
    └─ (optional) brainstorm (opus, read-only) → options + recommendation
-   └─ planner (opus, read-only) → plan text → main session saves docs/plans/<feature>.md
+   └─ spec-creator → specs/<date>-<feature>/spec.md (approved) → implementation-planner → plan.md → /run-plan
          (phased tasks with Type · Skills · Owned paths · Depends-on · Acceptance)
          └─ N× implementer (sonnet, parallel) — one task each, inside its Owned paths
                └─ architecture-reviewer ∥ plan-verifier (∥ security-reviewer) — read-only, report only

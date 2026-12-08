@@ -15,6 +15,7 @@ import {
   Settings,
   Repo,
   PrDetail,
+  BriefResponse,
 } from '@devdigest/shared';
 
 /**
@@ -170,6 +171,26 @@ describe('AI contracts parse fixtures', () => {
       log: [{ t: '00.00', kind: 'info', msg: 'started' }],
     });
     expect(trace.tool_calls).toHaveLength(1);
+  });
+});
+
+describe('brief contract', () => {
+  const brief = (line: number) => ({
+    status: 'ready',
+    brief: {
+      summary: 's',
+      intent: null,
+      blast: null,
+      risks: { risks: [] },
+      review_focus: [{ file: 'a.ts', line, reason: 'r' }],
+      history: { history: [] },
+      missing: [],
+    },
+    meta: { head_sha: 'x', model: 'm', tokens_in: 1, tokens_out: 1, cost_usd: null, generated_at: '2026-01-01T00:00:00Z', stale: false },
+  });
+  it('parses a ready BriefResponse and rejects line 0', () => {
+    expect(BriefResponse.safeParse(brief(3)).success).toBe(true);
+    expect(BriefResponse.safeParse(brief(0)).success).toBe(false);
   });
 });
 

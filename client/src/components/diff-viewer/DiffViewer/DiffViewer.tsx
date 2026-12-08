@@ -31,6 +31,8 @@ export function DiffViewer({
   renderFinding,
   findingsDotLabel,
   findingsOutsideTitle,
+  focusFile,
+  focusLine,
 }: {
   files: PrFile[];
   commenting?: DiffCommentApi;
@@ -40,6 +42,8 @@ export function DiffViewer({
   renderFinding?: (f: FindingRecord) => ReactNode;
   findingsDotLabel?: string;
   findingsOutsideTitle?: string;
+  focusFile?: string;
+  focusLine?: number;
 }) {
   const t = useTranslations("shell");
   if (!files || files.length === 0) {
@@ -54,6 +58,8 @@ export function DiffViewer({
       renderFinding={renderFinding}
       findingsDotLabel={findingsDotLabel}
       findingsOutsideTitle={findingsOutsideTitle}
+      focusFile={focusFile}
+      focusLine={focusLine}
     />
   );
   if (groups && groups.length > 0 && groupLabels) {
@@ -70,6 +76,7 @@ export function DiffViewer({
               hint={groupLabels.hint(g.role)}
               filesLabel={groupLabels.filesCount(g.files.length)}
               findingFiles={g.files.filter((gf) => gf.finding_lines.length > 0).length}
+              hasFocus={!!focusFile && g.files.some((gf) => gf.path === focusFile)}
             >
               <div style={s.list}>{groupFiles.map(card)}</div>
             </DiffGroup>

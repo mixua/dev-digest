@@ -219,4 +219,14 @@ export class SkillsRepository {
       findings_last_30d: findingsLast30d,
     };
   }
+
+  /** Persist ordered context-doc paths; never bumps version or resets threat. */
+  async setContextDocs(workspaceId: string, id: string, paths: string[]): Promise<SkillRow | undefined> {
+    const [row] = await this.db
+      .update(t.skills)
+      .set({ contextDocPaths: paths })
+      .where(and(eq(t.skills.workspaceId, workspaceId), eq(t.skills.id, id)))
+      .returning();
+    return row;
+  }
 }
