@@ -138,9 +138,12 @@ export class AnthropicProvider implements LLMProvider {
         };
       }
       messages.push({ role: 'assistant', content: res.content });
+      // a tool_use turn must be answered by a matching tool_result, or the API rejects the retry (400)
       messages.push({
         role: 'user',
-        content: parsed.repromptMessage,
+        content: toolUse
+          ? [{ type: 'tool_result', tool_use_id: toolUse.id, content: parsed.repromptMessage, is_error: true }]
+          : parsed.repromptMessage,
       });
     }
 
