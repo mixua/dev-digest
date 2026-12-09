@@ -170,6 +170,8 @@ export const EvalCaseResult = z.object({
   passed: z.boolean(),
   error_reason: z.string().nullable(),
   findings: z.array(z.object({ finding: Finding, classification: EvalFindingClassification })),
+  expected_count: z.number().int(),
+  got_count: z.number().int(),
   missed: z.boolean(),
   dropped: z.array(z.object({ finding: Finding, reason: z.string() })),
   tokens_in: z.number().int(),

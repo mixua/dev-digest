@@ -25,7 +25,6 @@ export function RunDetailModal({ runId, onClose }: { runId: string; onClose: () 
         {run?.status_reason && <div>{t(`reason.${run.status_reason}`)}</div>}
         {run && run.results.length === 0 && <div>{t("noResults")}</div>}
         {run?.results.map((r) => {
-          const expected = r.case_snapshot.expectation === "must_find" ? 1 : 0;
           return (
             <section key={r.id} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: 10 }}>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontWeight: 600 }}>
@@ -37,7 +36,7 @@ export function RunDetailModal({ runId, onClose }: { runId: string; onClose: () 
                 </span>
               </div>
               <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
-                {t("expectedGot", { expected, got: r.findings.length })} ·{" "}
+                {t("expectedGot", { expected: r.expected_count, got: r.got_count })} ·{" "}
                 {t("duration", { seconds: (r.duration_ms / 1000).toFixed(1) })} · {fmtCost(r.cost_usd)}
               </div>
               {r.error_reason && (

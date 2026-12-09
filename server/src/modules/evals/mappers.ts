@@ -46,6 +46,10 @@ export interface LatestResultRow {
   findings: unknown;
 }
 
+const expectedCount = (expectation: string): number => (expectation === 'must_find' ? 1 : 0);
+// got = kept findings inside the case's own zone (not 'unlabeled')
+export const gotCount = (findings: unknown): number =>
+  asArray(findings).filter((f) => f.classification !== 'unlabeled').length;
 const asArray = (v: unknown): { classification?: string }[] => (Array.isArray(v) ? v : []);
 
 export function toCaseRecord(row: EvalCaseRow, latest: LatestResultRow | null): EvalCaseRecord {
@@ -74,9 +78,8 @@ export function toCaseRecord(row: EvalCaseRow, latest: LatestResultRow | null): 
       ? {
           run_id: latest.runId,
           outcome: latest.outcome,
-          expected: row.expectation === 'must_find' ? 1 : 0,
-          // got = kept findings inside the case's own zone (not 'unlabeled')
-          got: asArray(latest.findings).filter((f) => f.classification !== 'unlabeled').length,
+          expected: expectedCount(row.expectation),
+          got: gotCount(latest.findings),
         }
       : null,
   };
@@ -127,6 +130,8 @@ export function toCaseResult(row: EvalResultRow): EvalCaseResult {
     passed: row.passed,
     error_reason: row.errorReason,
     findings: row.findings as EvalCaseResult['findings'],
+    expected_count: expectedCount((row.caseSnapshot as EvalCaseResult['case_snapshot']).expectation),
+    got_count: gotCount(row.findings),
     missed: row.missed,
     dropped: row.dropped as EvalCaseResult['dropped'],
     tokens_in: row.tokensIn ?? 0,

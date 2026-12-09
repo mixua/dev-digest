@@ -9,6 +9,8 @@ const base = {
   case_id: "c",
   passed: false,
   error_reason: null,
+  expected_count: 1,
+  got_count: 0,
   findings: [],
   missed: false,
   dropped: [],
@@ -33,7 +35,12 @@ const detail = {
       case_snapshot: snap("case-pass", "must_find"),
       outcome: "pass",
       passed: true,
-      findings: [{ finding: finding("f1", "<b>SQLi</b>"), classification: "match" }],
+      got_count: 1,
+      findings: [
+        { finding: finding("f1", "<b>SQLi</b>"), classification: "match" },
+        { finding: finding("f9", "Elsewhere"), classification: "unlabeled" },
+        { finding: finding("f8", "Noise"), classification: "false_positive" },
+      ],
     },
     {
       ...base,
@@ -43,7 +50,7 @@ const detail = {
       missed: true,
       dropped: [{ finding: finding("f2", "Ghost"), reason: "bad citation" }],
     },
-    { ...base, id: "3", case_snapshot: snap("case-err", "must_not_flag"), outcome: "error", error_reason: "timeout" },
+    { ...base, id: "3", expected_count: 0, case_snapshot: snap("case-err", "must_not_flag"), outcome: "error", error_reason: "timeout" },
     { ...base, id: "4", case_snapshot: snap("case-skip", "must_find"), outcome: "skipped", error_reason: "case_cap" },
   ],
 };
@@ -57,6 +64,8 @@ describe("RunDetailModal", () => {
     renderIntl(<RunDetailModal runId="r1" onClose={() => {}} />);
     for (const o of ["✓ pass", "✗ fail", "! error", "↷ skipped"]) expect(screen.getByText(o)).toBeInTheDocument();
     expect(screen.getByText("expected 1, got 1", { exact: false })).toBeInTheDocument();
+    expect(screen.getByText(/Elsewhere/)).toBeInTheDocument();
+    expect(screen.getByText(/Noise/)).toBeInTheDocument();
     expect(screen.getByText(/matched: <b>SQLi<\/b>/)).toBeInTheDocument();
     expect(screen.getByText("missed expected finding")).toBeInTheDocument();
     expect(screen.getByText("Ghost — bad citation")).toBeInTheDocument();

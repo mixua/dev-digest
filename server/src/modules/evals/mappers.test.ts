@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { toSuiteRun, toCaseRecord, STALE_RUN_MS } from './mappers.js';
-import type { EvalRunRow, EvalCaseRow } from './repository.js';
+import { toSuiteRun, toCaseRecord, toCaseResult, STALE_RUN_MS } from './mappers.js';
+import type { EvalRunRow, EvalCaseRow, EvalResultRow } from './repository.js';
 
 const now = new Date('2026-12-09T12:00:00Z');
 const run = (ageMs: number, status: EvalRunRow['status'] = 'running'): EvalRunRow =>
@@ -40,5 +40,18 @@ describe('toCaseRecord latest', () => {
     });
     expect(rec.latest?.got).toBe(1);
     expect(toCaseRecord(caseRow, null).latest).toBeNull();
+  });
+});
+
+describe('toCaseResult counts', () => {
+  it('expected by expectation; got excludes unlabeled findings', () => {
+    const mk = (expectation: string) =>
+      toCaseResult({
+        id: 'x', caseId: 'c', caseSnapshot: { expectation }, outcome: 'pass', passed: true, errorReason: null,
+        findings: [{ classification: 'match' }, { classification: 'unlabeled' }, { classification: 'false_positive' }],
+        missed: false, dropped: [], tokensIn: 0, tokensOut: 0, costUsd: null, durationMs: 0,
+      } as unknown as EvalResultRow);
+    expect(mk('must_find')).toMatchObject({ expected_count: 1, got_count: 2 });
+    expect(mk('must_not_flag').expected_count).toBe(0);
   });
 });
