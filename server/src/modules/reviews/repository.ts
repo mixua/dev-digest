@@ -60,7 +60,9 @@ export class ReviewRepository {
   }
 
   /** Reviews for a PR (newest first), each with its findings. */
-  reviewsForPull(prId: string): Promise<{ review: ReviewRow; findings: FindingRow[] }[]> {
+  reviewsForPull(
+    prId: string,
+  ): Promise<{ review: ReviewRow; findings: (FindingRow & { evalCaseId: string | null })[] }[]> {
     return reviewRepo.reviewsForPull(this.db, prId);
   }
 
@@ -115,6 +117,10 @@ export class ReviewRepository {
     findingId: string,
   ): Promise<{ finding: FindingRow; review: ReviewRow; pull: PullRow } | undefined> {
     return reviewRepo.findingContext(this.db, findingId);
+  }
+
+  evalCaseIdForFinding(findingId: string): Promise<string | null> {
+    return reviewRepo.evalCaseIdForFinding(this.db, findingId);
   }
 
   setFindingAccepted(findingId: string, at: Date | null): Promise<FindingRow | undefined> {
