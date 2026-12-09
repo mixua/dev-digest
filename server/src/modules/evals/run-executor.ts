@@ -177,6 +177,12 @@ export class RunExecutor {
         status = 'error';
         reason = errorReason(e);
         errored++;
+        // server log only (never stored): name + truncated message to diagnose model_error
+        const err = e instanceof Error ? e : new Error(String(e));
+        logger?.info(
+          { run_id: runId, case_position: i + 1, reason, error: err.name, message: err.message.slice(0, 200) },
+          'eval case error',
+        );
       }
 
       const run: CaseRun = { caseId: c.id, status, kept, droppedCount: dropped.length };
