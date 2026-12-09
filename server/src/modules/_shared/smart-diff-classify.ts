@@ -1,5 +1,5 @@
-import picomatch from 'picomatch';
 import type { SmartDiffRole } from '@devdigest/shared';
+import picomatch from 'picomatch';
 
 // First matching rule wins; no match -> 'core'. Patterns without '/' match the basename (any depth).
 export const SMART_DIFF_RULES = [
@@ -14,9 +14,9 @@ const compile = (patterns: string[], basename: boolean) =>
   patterns.length ? picomatch(patterns, { dot: true, basename }) : () => false;
 
 const matchers = SMART_DIFF_RULES.map(([role, patterns]) => {
-  const all = [...patterns] as string[];
-  const byName = compile(all.filter((p) => !p.includes('/')), true);
-  const byPath = compile(all.filter((p) => p.includes('/')), false);
+  const list = [...patterns] as string[];
+  const byName = compile(list.filter((p) => !p.includes('/')), true);
+  const byPath = compile(list.filter((p) => p.includes('/')), false);
   return [role, (path: string) => byName(path) || byPath(path)] as const;
 });
 
