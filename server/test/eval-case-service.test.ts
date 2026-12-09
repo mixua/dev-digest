@@ -53,6 +53,7 @@ class MemStore implements EvalStore {
   finishRun = async () => {};
   failRun = async () => {};
   activeRun = async () => undefined;
+  insertRunIfIdle = async () => { throw new Error('unused'); };
   listRuns = async () => [];
   getRun = async () => undefined;
   recentRuns = async () => [];

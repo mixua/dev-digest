@@ -215,6 +215,16 @@ describe('RunExecutor', () => {
     expect(runState).toEqual({ status: 'running', recall: null });
   });
 
+  it('test_crash_is_logged_and_run_interrupted (AC-19)', async () => {
+    const s = setup(2);
+    s.store.failInsertResultOn = 1;
+    const r = await s.svc().start(WS, AGENT, s.log);
+    await r.done;
+    expect(s.store.failedWith).toEqual(['interrupted']);
+    const e = s.log.entries.find((x) => x.msg === 'eval run crashed')!;
+    expect(e.obj).toMatchObject({ run_id: r.run_id, error: 'Error', message: 'simulated crash' });
+  });
+
   it('test_crash_midrun_keeps_written_results (AC-55)', async () => {
     const s = setup(4);
     s.store.failInsertResultOn = 3;

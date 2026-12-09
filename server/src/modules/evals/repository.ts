@@ -43,6 +43,13 @@ export interface EvalStore {
   finishRun(runId: string, f: FinishRun): Promise<void>;
   failRun(runId: string, reason: string): Promise<void>;
   activeRun(ws: string, agentId: string, staleAfterMs: number): Promise<EvalRunRow | undefined>;
+  /** Atomic idle-check + insert; undefined when a non-stale run is already active. */
+  insertRunIfIdle(
+    ws: string,
+    agentId: string,
+    staleAfterMs: number,
+    values: InsertEvalRun,
+  ): Promise<EvalRunRow | undefined>;
   listRuns(ws: string, agentId: string): Promise<{ run: EvalRunRow; agentName: string | null }[]>;
   getRun(
     ws: string,
@@ -233,8 +240,12 @@ export class EvalRepository implements EvalStore {
   }
 
   async activeRun(ws: string, agentId: string, staleAfterMs: number) {
+    return this.findActive(this.db, ws, agentId, staleAfterMs);
+  }
+
+  private async findActive(db: Pick<Db, 'select'>, ws: string, agentId: string, staleAfterMs: number) {
     const cutoff = new Date(Date.now() - staleAfterMs);
-    const [row] = await this.db
+    const [row] = await db
       .select()
       .from(t.evalRuns)
       .where(
@@ -247,6 +258,17 @@ export class EvalRepository implements EvalStore {
       )
       .limit(1);
     return row;
+  }
+
+  // Per-agent advisory lock makes check + insert atomic; undefined = a live run exists.
+  async insertRunIfIdle(ws: string, agentId: string, staleAfterMs: number, values: InsertEvalRun) {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${agentId}))`);
+      if (await this.findActive(tx, ws, agentId, staleAfterMs)) return undefined;
+      const [row] = await tx.insert(t.evalRuns).values(values).returning();
+      if (!row) throw new Error('eval run insert returned no row');
+      return row;
+    });
   }
 
   private runsWithAgent(ws: string) {

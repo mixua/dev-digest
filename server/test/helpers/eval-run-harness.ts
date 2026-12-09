@@ -111,6 +111,10 @@ export class MemStore implements EvalStore {
   async activeRun(_ws: string, _agent: string, staleAfterMs: number) {
     return this.runs.find((r) => r.status === 'running' && Date.now() - r.ranAt.getTime() < staleAfterMs);
   }
+  async insertRunIfIdle(ws: string, agent: string, staleAfterMs: number, values: Partial<EvalRunRow>) {
+    if (await this.activeRun(ws, agent, staleAfterMs)) return undefined;
+    return this.insertRun(values);
+  }
   async listRuns() {
     return this.runs.map((run) => ({ run, agentName: 'Agent' }));
   }

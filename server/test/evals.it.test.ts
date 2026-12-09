@@ -302,6 +302,23 @@ d('eval suite API (Testcontainers pg)', () => {
     await waitRun(first.json().run_id, (r) => r.status !== 'running');
   });
 
+  it('test_concurrent_starts_one_202_one_409 (AC-28)', async () => {
+    const s = await setup();
+    await s.mkCase();
+    const release = llm.gateOn(1);
+    const url = `/agents/${s.agent.id}/eval-runs`;
+    const [a, b] = await Promise.all([
+      app.inject({ method: 'POST', url }),
+      app.inject({ method: 'POST', url }),
+    ]);
+    expect([a.statusCode, b.statusCode].sort()).toEqual([202, 409]);
+    const [{ n }] = await db.select({ n: count() }).from(t.evalRuns).where(eq(t.evalRuns.agentId, s.agent.id));
+    expect(n).toBe(1);
+    release();
+    const ok = a.statusCode === 202 ? a : b;
+    await waitRun(ok.json().run_id, (r) => r.status !== 'running');
+  });
+
   const seedRunningRun = async (agentId: string, minutesAgo: number) => {
     const [run] = await db
       .insert(t.evalRuns)

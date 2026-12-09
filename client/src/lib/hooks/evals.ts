@@ -1,6 +1,7 @@
 /* hooks/evals.ts — React Query hooks for the eval pipeline (cases, suite runs, dashboard). */
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api";
 import type {
@@ -89,24 +90,29 @@ export function useStartEvalRun(agentId: string | null | undefined) {
   });
 }
 
-/** Run + per-case results; polls while running, refreshes lists once finished. */
+/** Run + per-case results; polls while running, refreshes lists once when it finishes. */
 export function useEvalRun(runId: string | null | undefined) {
   const qc = useQueryClient();
-  return useQuery({
+  const query = useQuery({
     queryKey: ["eval-run", runId],
-    queryFn: async () => {
-      const run = await api.get<EvalSuiteRunDetail>(`/eval-runs/${runId}`);
-      if (run.status !== "running") {
-        qc.invalidateQueries({ queryKey: ["eval-cases"] });
-        qc.invalidateQueries({ queryKey: ["eval-runs", run.agent_id] });
-        qc.invalidateQueries({ queryKey: ["eval-recent"] });
-        qc.invalidateQueries({ queryKey: ["eval-agents"] });
-      }
-      return run;
-    },
+    queryFn: () => api.get<EvalSuiteRunDetail>(`/eval-runs/${runId}`),
     enabled: !!runId,
     refetchInterval: (q) => (q.state.data?.status === "running" ? POLL_MS : false),
   });
+  const status = query.data?.status;
+  const agentId = query.data?.agent_id;
+  const prev = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    // invalidate only on the running -> terminal transition
+    if (prev.current === "running" && status && status !== "running") {
+      qc.invalidateQueries({ queryKey: ["eval-cases"] });
+      qc.invalidateQueries({ queryKey: ["eval-runs", agentId] });
+      qc.invalidateQueries({ queryKey: ["eval-recent"] });
+      qc.invalidateQueries({ queryKey: ["eval-agents"] });
+    }
+    prev.current = status;
+  }, [status, agentId, qc]);
+  return query;
 }
 
 export function useRecentEvalRuns(limit = 20) {

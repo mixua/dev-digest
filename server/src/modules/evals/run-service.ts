@@ -11,6 +11,11 @@ import { CASE_CAP, DEFAULT_LIMITS, RunExecutor, type ExecutorDeps } from './run-
 type Logger = { info(obj: object, msg: string): void };
 type Provider = 'openai' | 'anthropic' | 'openrouter';
 
+const errInfo = (e: unknown) => ({
+  error: e instanceof Error ? e.name : 'Error',
+  message: (e instanceof Error ? e.message : String(e)).slice(0, 200),
+});
+
 export interface StartedRun {
   run_id: string;
   status: 'running';
@@ -35,9 +40,9 @@ export class EvalRunService {
   /** Pre-check order is fixed; no model call and no run row on any refusal. */
   async start(ws: string, agentId: string, logger?: Logger): Promise<StartedRun> {
     const agent = await this.agent(ws, agentId);
-    if (await this.store.activeRun(ws, agentId, STALE_RUN_MS)) {
-      throw new AppError('eval_run_in_progress', 'An eval run is already in progress for this agent', 409);
-    }
+    const inProgress = () =>
+      new AppError('eval_run_in_progress', 'An eval run is already in progress for this agent', 409);
+    if (await this.store.activeRun(ws, agentId, STALE_RUN_MS)) throw inProgress();
     if ((await this.store.countConfirmed(ws, agentId)) === 0) {
       throw new AppError('no_confirmed_cases', 'No confirmed eval cases to run', 422);
     }
@@ -58,7 +63,8 @@ export class EvalRunService {
       agent,
       linked.map((l) => ({ name: l.skill.name, body: l.skill.body })),
     );
-    const run = await this.store.insertRun({
+    // atomic re-check: concurrent starts can both pass the early guard above
+    const run = await this.store.insertRunIfIdle(ws, agentId, STALE_RUN_MS, {
       workspaceId: ws,
       agentId,
       status: 'running',
@@ -66,6 +72,7 @@ export class EvalRunService {
       agentConfig: config,
       model: agent.model,
     });
+    if (!run) throw inProgress();
     const deps: ExecutorDeps = {
       now: this.overrides.now ?? Date.now,
       limits: this.overrides.limits ?? DEFAULT_LIMITS,
@@ -84,9 +91,12 @@ export class EvalRunService {
         llm,
         deps,
       )
-      .catch(async () => {
+      .catch(async (err: unknown) => {
+        logger?.info({ run_id: run.id, ...errInfo(err) }, 'eval run crashed');
         // written rows stay; only the run row flips to failed/interrupted
-        await this.store.failRun(run.id, 'interrupted').catch(() => undefined);
+        await this.store.failRun(run.id, 'interrupted').catch((e: unknown) => {
+          logger?.info({ run_id: run.id, ...errInfo(e) }, 'eval run failRun failed');
+        });
       });
     return { run_id: run.id, status: 'running', done };
   }
