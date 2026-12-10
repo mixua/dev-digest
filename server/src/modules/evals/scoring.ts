@@ -77,6 +77,19 @@ export function scoreCase(c: ScoredCase, run: CaseRun): CaseScore {
   };
 }
 
+export type MetricDelta = Record<'recall' | 'precision' | 'citation_accuracy', number | null>;
+
+const pts = (t: number | null, c: number | null): number | null => (t == null || c == null ? null : (t - c) * 100);
+
+/** Treatment − control in percentage points; null when either side is n/a (AC-73). */
+export function deltaMetrics(treatment: RunMetrics, control: RunMetrics): MetricDelta {
+  return {
+    recall: pts(treatment.recall, control.recall),
+    precision: pts(treatment.precision, control.precision),
+    citation_accuracy: pts(treatment.citation_accuracy, control.citation_accuracy),
+  };
+}
+
 export function scoreRun(cases: ScoredCase[], runs: CaseRun[]): RunScore {
   const byId = new Map(runs.map((r) => [r.caseId, r]));
   const perCase = cases.map((c) =>

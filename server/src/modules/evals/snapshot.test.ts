@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { UnifiedDiff } from '@devdigest/shared';
 import {
-  buildConfigSnapshot, datasetVersion, defaultCaseName, extractFragment, promptHash, rangeInFragment, skillHash,
+  BASELINE_SYSTEM_PROMPT, buildConfigSnapshot, buildSkillConfigSnapshot, datasetVersion, defaultCaseName,
+  extractFragment, parseManualDiff, promptHash, rangeInFragment, skillHash,
 } from './snapshot.js';
 
 const diff = (files: { path: string; start: number; n: number }[], raw?: string): UnifiedDiff => ({
@@ -85,5 +86,53 @@ describe('rangeInFragment (AC-12)', () => {
 describe('defaultCaseName', () => {
   it('category + file + line', () => {
     expect(defaultCaseName('security', 'src/a.ts', 12)).toBe('security: src/a.ts:12');
+  });
+});
+
+const oneFile = (path: string): UnifiedDiff => diff([{ path, start: 1, n: 2 }]);
+const fakeParse = (t: string): UnifiedDiff => {
+  if (t === 'two') return { raw: t, files: [...oneFile('a.ts').files, ...oneFile('b.ts').files] };
+  if (t === 'del')
+    return {
+      raw: t,
+      files: [{ path: 'a.ts', additions: 0, deletions: 1, hunks: [{ file: 'a.ts', oldStart: 1, oldLines: 1, newStart: 1, newLines: 0, newLineNumbers: [] }] }],
+    };
+  if (t === 'one') return oneFile('a.ts');
+  return { raw: t, files: [] };
+};
+const reasonOf = (f: () => unknown): unknown => {
+  try { f(); } catch (e) { return (e as Error).message; }
+  return null;
+};
+
+describe('parseManualDiff (AC-66)', () => {
+  it('test_parse_manual_diff_rejects_two_files_deletion_only_garbage', () => {
+    expect(parseManualDiff('one', fakeParse)).toMatchObject({ file: 'a.ts' });
+    for (const bad of ['two', 'del', 'garbage']) expect(reasonOf(() => parseManualDiff(bad, fakeParse))).toBe('invalid_diff');
+  });
+  it('test_parse_manual_diff_60001_too_large', () => {
+    expect(reasonOf(() => parseManualDiff('x'.repeat(60_001), fakeParse))).toBe('fragment_too_large');
+    expect(reasonOf(() => parseManualDiff('x'.repeat(60_000), fakeParse))).toBe('invalid_diff');
+  });
+});
+
+describe('single-case dataset_version (AC-23)', () => {
+  it('test_dataset_version_single_case_equals_one_element_set', () => {
+    const c = { id: 'c1', updatedAt: new Date('2026-01-01T00:00:00Z') };
+    expect(datasetVersion([c])).toBe(datasetVersion([{ ...c }]));
+    expect(datasetVersion([c])).not.toBe(datasetVersion([c, { id: 'c2', updatedAt: c.updatedAt }]));
+  });
+});
+
+describe('buildSkillConfigSnapshot (AC-72)', () => {
+  it('test_skill_snapshot_fields', () => {
+    const s = buildSkillConfigSnapshot({ name: 'sec', version: 3, body: 'BODY' }, { provider: 'openrouter', model: 'm1' });
+    expect(s).toEqual({
+      baseline_prompt_hash: promptHash(BASELINE_SYSTEM_PROMPT),
+      baseline_prompt: BASELINE_SYSTEM_PROMPT,
+      provider: 'openrouter',
+      model: 'm1',
+      skill: { name: 'sec', version: 3, content_hash: skillHash('BODY'), body: 'BODY' },
+    });
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MockLLMProvider } from '../../adapters/mocks.js';
-import { scoreCase, scoreRun, type CaseRun, type ScoredCase } from './scoring.js';
+import { deltaMetrics, scoreCase, scoreRun, type CaseRun, type ScoredCase } from './scoring.js';
 
 const mf = (id: string, s = 10, e = 12, file = 'a.ts'): ScoredCase => ({
   id, expectation: 'must_find', file, start_line: s, end_line: e,
@@ -133,5 +133,24 @@ describe('purity (AC-33)', () => {
     expect(llm.calls.length).toBe(0);
     expect(scoreRun.length).toBe(2);
     expect(scoreCase.length).toBe(2);
+  });
+});
+
+describe('deltaMetrics (AC-73)', () => {
+  const m = (r: number | null, p: number | null, c: number | null) => ({
+    recall: r, precision: p, citation_accuracy: c, invalid_citations: 0, unlabeled: 0,
+  });
+  it('test_delta_treatment_minus_control', () => {
+    expect(deltaMetrics(m(0.8, 0.5, 1), m(0.5, 0.25, 0.9))).toEqual({
+      recall: expect.closeTo(30, 6), precision: expect.closeTo(25, 6), citation_accuracy: expect.closeTo(10, 6),
+    });
+  });
+  it('test_delta_null_when_either_na', () => {
+    expect(deltaMetrics(m(null, 0.5, 1), m(0.5, null, 1))).toEqual({
+      recall: null, precision: null, citation_accuracy: 0,
+    });
+  });
+  it('test_delta_zero_when_equal', () => {
+    expect(deltaMetrics(m(0.5, 0.5, 0.5), m(0.5, 0.5, 0.5))).toEqual({ recall: 0, precision: 0, citation_accuracy: 0 });
   });
 });

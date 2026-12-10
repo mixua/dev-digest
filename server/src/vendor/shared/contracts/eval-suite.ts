@@ -31,6 +31,15 @@ export type EvalRunStatusReason = z.infer<typeof EvalRunStatusReason>;
 export const EvalFindingClassification = z.enum(['match', 'false_positive', 'unlabeled']);
 export type EvalFindingClassification = z.infer<typeof EvalFindingClassification>;
 
+export const EvalCaseOrigin = z.enum(['finding', 'manual']);
+export type EvalCaseOrigin = z.infer<typeof EvalCaseOrigin>;
+
+export const EvalRunScope = z.enum(['all', 'single_case']);
+export type EvalRunScope = z.infer<typeof EvalRunScope>;
+
+export const EvalArm = z.enum(['agent', 'control', 'treatment']);
+export type EvalArm = z.infer<typeof EvalArm>;
+
 /** PR metadata frozen with the case (input_meta). */
 export const EvalPrMeta = z.object({
   repo_full_name: z.string(),
@@ -41,6 +50,13 @@ export const EvalPrMeta = z.object({
 });
 export type EvalPrMeta = z.infer<typeof EvalPrMeta>;
 
+/** Meta of a manual (Case Editor) case: no repo / PR number / author. */
+export const EvalManualMeta = z.object({
+  title: z.string().nullable(),
+  description: z.string().nullable(),
+});
+export type EvalManualMeta = z.infer<typeof EvalManualMeta>;
+
 const LineNo = z.number().int().min(1);
 const CaseName = z.string().min(1).max(200);
 const CaseNotes = z.string().max(2000);
@@ -49,6 +65,8 @@ const CaseNotes = z.string().max(2000);
 export const EvalCaseRecord = EvalCase.extend({
   expectation: EvalExpectation,
   status: EvalCaseStatus,
+  origin: EvalCaseOrigin,
+  input_meta: z.union([EvalPrMeta, EvalManualMeta]).nullable(),
   file: z.string().nullable(),
   start_line: z.number().int().nullable(),
   end_line: z.number().int().nullable(),
@@ -110,6 +128,7 @@ export const UpdateEvalCaseBody = z.object({
   end_line: LineNo.optional(),
   expectation: EvalExpectation.optional(),
   status: z.literal('confirmed').optional(),
+  input_diff: z.string().min(1).max(200_000).optional(),
 });
 export type UpdateEvalCaseBody = z.infer<typeof UpdateEvalCaseBody>;
 
@@ -135,14 +154,53 @@ export const EvalAgentConfigSnapshot = z.object({
 });
 export type EvalAgentConfigSnapshot = z.infer<typeof EvalAgentConfigSnapshot>;
 
+export const EvalMetricsDelta = z.object({
+  recall: z.number().nullable(),
+  precision: z.number().nullable(),
+  citation_accuracy: z.number().nullable(),
+});
+export type EvalMetricsDelta = z.infer<typeof EvalMetricsDelta>;
+
+export const EvalArmStats = z.object({
+  metrics: EvalMetrics,
+  passed: z.number().int(),
+  total: z.number().int(),
+  tokens_in: z.number().int(),
+  tokens_out: z.number().int(),
+  cost_usd: z.number().nullable(),
+});
+export type EvalArmStats = z.infer<typeof EvalArmStats>;
+
+export const EvalSkillConfigSnapshot = z.object({
+  baseline_prompt_hash: z.string(),
+  baseline_prompt: z.string(),
+  provider: z.string(),
+  model: z.string(),
+  skill: z.object({
+    name: z.string(),
+    version: z.number().int(),
+    content_hash: z.string(),
+    body: z.string(),
+  }),
+});
+export type EvalSkillConfigSnapshot = z.infer<typeof EvalSkillConfigSnapshot>;
+
 export const EvalSuiteRun = z.object({
   id: z.string(),
-  agent_id: z.string(),
+  owner_kind: z.enum(['agent', 'skill']),
+  agent_id: z.string().nullable(),
   agent_name: z.string().nullable(),
+  skill_id: z.string().nullable(),
+  skill_name: z.string().nullable(),
+  scope: EvalRunScope,
   status: EvalRunStatus,
   status_reason: EvalRunStatusReason.nullable(),
   dataset_version: z.string(),
-  agent_config: EvalAgentConfigSnapshot,
+  agent_config: EvalAgentConfigSnapshot.nullable(),
+  skill_config: EvalSkillConfigSnapshot.nullable(),
+  arms: z
+    .object({ control: EvalArmStats, treatment: EvalArmStats, delta: EvalMetricsDelta })
+    .nullable(),
   model: z.string(),
   metrics: EvalMetrics,
   passed: z.number().int(),
@@ -166,6 +224,7 @@ export const EvalCaseResult = z.object({
     start_line: z.number().int(),
     end_line: z.number().int(),
   }),
+  arm: EvalArm,
   outcome: EvalCaseOutcome,
   passed: z.boolean(),
   error_reason: z.string().nullable(),
@@ -191,6 +250,61 @@ export const StartEvalRunResponse = z.object({
   status: z.literal('running'),
 });
 export type StartEvalRunResponse = z.infer<typeof StartEvalRunResponse>;
+
+export const StartEvalRunBody = z.object({ case_id: z.string().uuid().optional() });
+export type StartEvalRunBody = z.infer<typeof StartEvalRunBody>;
+
+/** Manual (Case Editor) case; the 60k fragment rule is `fragment_too_large` in the service. */
+export const ManualEvalCaseBody = z.object({
+  name: CaseName,
+  input_diff: z.string().min(1).max(200_000),
+  expectation: EvalExpectation,
+  start_line: LineNo,
+  end_line: LineNo,
+  severity: Severity.optional(),
+  category: FindingCategory.optional(),
+  notes: CaseNotes.optional(),
+  pr_title: z.string().optional(),
+  pr_description: z.string().optional(),
+});
+export type ManualEvalCaseBody = z.infer<typeof ManualEvalCaseBody>;
+
+export const FindingDryRunBody = z.object({
+  name: CaseName.optional(),
+  start_line: LineNo.optional(),
+  end_line: LineNo.optional(),
+});
+export type FindingDryRunBody = z.infer<typeof FindingDryRunBody>;
+
+export const EvalDryRunResult = z.object({
+  outcome: EvalCaseOutcome,
+  passed: z.boolean(),
+  expected: z.number().int(),
+  got: z.number().int(),
+  findings: z.array(z.object({ finding: Finding, classification: EvalFindingClassification })),
+  dropped: z.array(z.object({ finding: Finding, reason: z.string() })),
+  tokens_in: z.number().int(),
+  tokens_out: z.number().int(),
+  cost_usd: z.number().nullable(),
+  duration_ms: z.number().int(),
+  model: z.string(),
+  calls: z.literal(1),
+});
+export type EvalDryRunResult = z.infer<typeof EvalDryRunResult>;
+
+/** Skill-list row (skills that have eval cases). */
+export const EvalSkillSummary = z.object({
+  skill_id: z.string(),
+  name: z.string(),
+  cases_total: z.number().int(),
+  confirmed_total: z.number().int(),
+  runs_total: z.number().int(),
+  latest_run: EvalSuiteRun.nullable(),
+});
+export type EvalSkillSummary = z.infer<typeof EvalSkillSummary>;
+
+export const EvalSkillSummaryList = z.object({ skills: z.array(EvalSkillSummary) });
+export type EvalSkillSummaryList = z.infer<typeof EvalSkillSummaryList>;
 
 /** Dashboard agent-list row (agents that have eval cases). */
 export const EvalAgentSummary = z.object({

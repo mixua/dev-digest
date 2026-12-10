@@ -2,6 +2,7 @@ import { pgTable, uuid, text, integer, boolean, jsonb, timestamp, doublePrecisio
 import { workspaces } from './core';
 import { pullRequests } from './pulls';
 import { agents } from './agents';
+import { skills } from './skills';
 import { findings } from './reviews';
 
 // ============================================================ Eval / Conformance / Compose
@@ -23,6 +24,7 @@ export const evalCases = pgTable(
     notes: text('notes'),
     expectation: text('expectation', { enum: ['must_find', 'must_not_flag'] }).notNull().default('must_find'),
     status: text('status', { enum: ['draft', 'confirmed'] }).notNull().default('draft'),
+    origin: text('origin', { enum: ['finding', 'manual'] }).notNull().default('finding'),
     file: text('file'),
     startLine: integer('start_line'),
     endLine: integer('end_line'),
@@ -53,6 +55,13 @@ export const evalRuns = pgTable(
     costUsd: doublePrecision('cost_usd'),
     workspaceId: uuid('workspace_id').references(() => workspaces.id, { onDelete: 'cascade' }),
     agentId: uuid('agent_id').references(() => agents.id, { onDelete: 'cascade' }),
+    ownerKind: text('owner_kind', { enum: ['agent', 'skill'] }).notNull().default('agent'),
+    skillId: uuid('skill_id').references(() => skills.id, { onDelete: 'cascade' }),
+    scope: text('scope', { enum: ['all', 'single_case'] }).notNull().default('all'),
+    skillConfig: jsonb('skill_config'),
+    controlMetrics: jsonb('control_metrics'),
+    deltaMetrics: jsonb('delta_metrics'),
+    armStats: jsonb('arm_stats'),
     status: text('status', { enum: ['running', 'completed', 'partial', 'failed'] })
       .notNull()
       .default('running'),
@@ -71,6 +80,7 @@ export const evalRuns = pgTable(
   (t) => [
     index('eval_runs_agent_ran_idx').on(t.agentId, t.ranAt),
     index('eval_runs_workspace_ran_idx').on(t.workspaceId, t.ranAt),
+    index('eval_runs_skill_ran_idx').on(t.skillId, t.ranAt),
   ],
 );
 
@@ -83,6 +93,7 @@ export const evalRunResults = pgTable(
       .references(() => evalRuns.id, { onDelete: 'cascade' }),
     caseId: uuid('case_id').references(() => evalCases.id, { onDelete: 'set null' }),
     position: integer('position').notNull(),
+    arm: text('arm', { enum: ['agent', 'control', 'treatment'] }).notNull().default('agent'),
     caseSnapshot: jsonb('case_snapshot').notNull(),
     outcome: text('outcome', { enum: ['pass', 'fail', 'error', 'skipped'] }).notNull(),
     passed: boolean('passed').notNull(),

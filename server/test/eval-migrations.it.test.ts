@@ -32,6 +32,9 @@ d('eval migrations (Testcontainers pg)', () => {
     expect(await cols('eval_cases')).toEqual(
       expect.arrayContaining(['expectation', 'status', 'source_finding_id', 'start_line']),
     );
+    expect(await cols('eval_runs')).toEqual(expect.arrayContaining(['scope', 'skill_id', 'owner_kind', 'arm_stats']));
+    expect(await cols('eval_run_results')).toContain('arm');
+    expect(await cols('eval_cases')).toContain('origin');
 
     const app = await buildApp({
       config: loadConfig({ ...process.env, NODE_ENV: 'test' } as NodeJS.ProcessEnv),

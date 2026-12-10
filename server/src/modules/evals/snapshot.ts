@@ -71,5 +71,46 @@ export function rangeInFragment(
   return kept.length > 0 ? 'ok' : 'invalid_range';
 }
 
-export const defaultCaseName = (category: string, file: string, start: number): string =>
+export type ManualDiffError = 'invalid_diff' | 'fragment_too_large';
+
+/** Exactly one file with a new-side hunk line; throws Error(message = reason). Never truncates. */
+export function parseManualDiff(
+  text: string,
+  parse: (t: string) => UnifiedDiff,
+): { diff: UnifiedDiff; file: string } {
+  if (text.length > MAX_FRAGMENT_CHARS) throw new Error('fragment_too_large' satisfies ManualDiffError);
+  const diff = parse(text);
+  const f = diff.files[0];
+  if (diff.files.length !== 1 || !f || !f.hunks.some((h) => h.newLineNumbers.length > 0))
+    throw new Error('invalid_diff' satisfies ManualDiffError);
+  return { diff, file: f.path };
+}
+
+export const BASELINE_SYSTEM_PROMPT =
+  'You are a careful senior code reviewer. Review the diff and report only distinct, high-value ' +
+  'findings (bugs, security issues, correctness and maintainability problems) that you can defend, ' +
+  'each citing an exact file and line range that appears in the diff. Zero findings is a valid result.';
+
+export interface EvalSkillConfigSnapshot {
+  baseline_prompt_hash: string;
+  baseline_prompt: string;
+  provider: string;
+  model: string;
+  skill: { name: string; version: number; content_hash: string; body: string };
+}
+
+export function buildSkillConfigSnapshot(
+  skill: { name: string; version: number; body: string },
+  featureModel: { provider: string; model: string },
+): EvalSkillConfigSnapshot {
+  return {
+    baseline_prompt_hash: promptHash(BASELINE_SYSTEM_PROMPT),
+    baseline_prompt: BASELINE_SYSTEM_PROMPT,
+    provider: featureModel.provider,
+    model: featureModel.model,
+    skill: { name: skill.name, version: skill.version, content_hash: skillHash(skill.body), body: skill.body },
+  };
+}
+
+export const defaultCaseName =(category: string, file: string, start: number): string =>
   `${category}: ${file}:${start}`;
