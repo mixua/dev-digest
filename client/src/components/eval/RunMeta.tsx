@@ -12,7 +12,7 @@ export function RunMeta({ run }: { run: EvalSuiteRun }) {
     <span style={{ color: "var(--text-muted)", fontSize: 12 }}>
       {t("meta", {
         model: run.model,
-        prompt: promptVersionLabel(cfg.agent_version, cfg.prompt_version),
+        prompt: cfg ? promptVersionLabel(cfg.agent_version, cfg.prompt_version) : "—",
         dataset: shortHash(run.dataset_version),
         cost: fmtCost(run.cost_usd),
       })}

@@ -1,8 +1,8 @@
-import { and, asc, count, desc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, ne, or, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.js';
 import * as t from '../../db/schema.js';
 import type { EvalMetrics } from '@devdigest/shared';
-import type { AgentSummaryRow, LatestResultRow } from './mappers.js';
+import type { AgentSummaryRow, LatestResultRow, SkillSummaryRow } from './mappers.js';
 
 export type EvalCaseRow = typeof t.evalCases.$inferSelect;
 export type EvalRunRow = typeof t.evalRuns.$inferSelect;
@@ -11,8 +11,26 @@ export type InsertEvalCase = typeof t.evalCases.$inferInsert;
 export type InsertEvalRun = typeof t.evalRuns.$inferInsert;
 export type InsertEvalResult = Omit<typeof t.evalRunResults.$inferInsert, 'id' | 'runId'>;
 export type UpdateEvalCase = Partial<
-  Pick<EvalCaseRow, 'name' | 'notes' | 'startLine' | 'endLine' | 'expectation' | 'status'>
+  Pick<
+    EvalCaseRow,
+    'name' | 'notes' | 'startLine' | 'endLine' | 'expectation' | 'status' | 'inputDiff' | 'file' | 'inputMeta'
+  >
 >;
+
+export interface Owner {
+  kind: 'agent' | 'skill';
+  id: string;
+}
+/** Legacy callers pass a bare agent id. */
+export type OwnerArg = Owner | string;
+const asOwner = (o: OwnerArg): Owner => (typeof o === 'string' ? { kind: 'agent', id: o } : o);
+
+/** Skill runs may also persist control/delta/arm stats (AC-73). */
+export interface FinishRunSkillExtras {
+  controlMetrics?: EvalMetrics | null;
+  deltaMetrics?: unknown;
+  armStats?: unknown;
+}
 
 export interface FinishRun {
   status: EvalRunRow['status'];
@@ -26,50 +44,69 @@ export interface FinishRun {
   durationMs: number;
   finishedAt: Date;
 }
+export type FinishRunArg = FinishRun & FinishRunSkillExtras;
+
+export interface RunWithOwner {
+  run: EvalRunRow;
+  agentName: string | null;
+  skillName: string | null;
+}
 
 export interface EvalStore {
   insertCase(values: InsertEvalCase): Promise<{ row: EvalCaseRow; created: boolean }>;
+  /** Owner (agent or skill) must still exist; undefined otherwise (AC-76). */
   getCase(ws: string, id: string): Promise<EvalCaseRow | undefined>;
+  getConfirmedCaseOfOwner(ws: string, owner: OwnerArg, caseId: string): Promise<EvalCaseRow | undefined>;
+  insertManualCase(values: InsertEvalCase): Promise<EvalCaseRow>;
   getCaseBySourceFinding(ws: string, findingId: string): Promise<EvalCaseRow | undefined>;
-  listCases(ws: string, agentId: string): Promise<{ row: EvalCaseRow; latest: LatestResultRow | null }[]>;
-  confirmedCasesForRun(ws: string, agentId: string): Promise<EvalCaseRow[]>;
-  countConfirmed(ws: string, agentId: string): Promise<number>;
+  listCases(ws: string, owner: OwnerArg): Promise<{ row: EvalCaseRow; latest: LatestResultRow | null }[]>;
+  confirmedCasesForRun(ws: string, owner: OwnerArg): Promise<EvalCaseRow[]>;
+  countConfirmed(ws: string, owner: OwnerArg): Promise<number>;
   updateCase(ws: string, id: string, patch: UpdateEvalCase): Promise<EvalCaseRow | undefined>;
   deleteCase(ws: string, id: string): Promise<boolean>;
 
   insertRun(values: InsertEvalRun): Promise<EvalRunRow>;
   insertResult(runId: string, row: InsertEvalResult): Promise<void>;
   insertSkippedResults(runId: string, rows: InsertEvalResult[]): Promise<void>;
-  finishRun(runId: string, f: FinishRun): Promise<void>;
+  finishRun(runId: string, f: FinishRunArg): Promise<void>;
   failRun(runId: string, reason: string): Promise<void>;
-  activeRun(ws: string, agentId: string, staleAfterMs: number): Promise<EvalRunRow | undefined>;
+  activeRun(ws: string, owner: OwnerArg, staleAfterMs: number): Promise<EvalRunRow | undefined>;
   /** Atomic idle-check + insert; undefined when a non-stale run is already active. */
   insertRunIfIdle(
     ws: string,
-    agentId: string,
+    owner: OwnerArg,
     staleAfterMs: number,
     values: InsertEvalRun,
   ): Promise<EvalRunRow | undefined>;
-  listRuns(ws: string, agentId: string): Promise<{ run: EvalRunRow; agentName: string | null }[]>;
+  listRuns(ws: string, owner: OwnerArg): Promise<RunWithOwner[]>;
   getRun(
     ws: string,
     id: string,
-  ): Promise<{ run: EvalRunRow; agentName: string | null; results: EvalResultRow[] } | undefined>;
-  recentRuns(ws: string, limit: number): Promise<{ run: EvalRunRow; agentName: string | null }[]>;
+  ): Promise<(RunWithOwner & { results: EvalResultRow[] }) | undefined>;
+  /** Agent-owned runs only (B6). */
+  recentRuns(ws: string, limit: number): Promise<RunWithOwner[]>;
   agentSummaries(ws: string): Promise<AgentSummaryRow[]>;
+  skillSummaries(ws: string): Promise<SkillSummaryRow[]>;
 }
 
 export class EvalRepository implements EvalStore {
   constructor(private db: Db) {}
 
-  // Cases belong to a live agent: the inner join hides orphans of deleted agents (AC-54).
+  // Cases belong to a live agent or skill: left joins + owner check hide orphans (AC-54, AC-76).
   private ownedCases(ws: string) {
     return this.db
       .select({ c: t.evalCases })
       .from(t.evalCases)
-      .innerJoin(t.agents, and(eq(t.agents.id, t.evalCases.ownerId), eq(t.agents.workspaceId, ws)))
+      .leftJoin(t.agents, and(eq(t.agents.id, t.evalCases.ownerId), eq(t.agents.workspaceId, ws)))
+      .leftJoin(t.skills, and(eq(t.skills.id, t.evalCases.ownerId), eq(t.skills.workspaceId, ws)))
       .$dynamic();
   }
+
+  private ownerAlive = () =>
+    or(
+      and(eq(t.evalCases.ownerKind, 'agent'), sql`${t.agents.id} is not null`),
+      and(eq(t.evalCases.ownerKind, 'skill'), sql`${t.skills.id} is not null`),
+    );
 
   async insertCase(values: InsertEvalCase) {
     const [inserted] = await this.db
@@ -94,9 +131,33 @@ export class EvalRepository implements EvalStore {
 
   async getCase(ws: string, id: string) {
     const [r] = await this.ownedCases(ws).where(
-      and(eq(t.evalCases.workspaceId, ws), eq(t.evalCases.id, id), eq(t.evalCases.ownerKind, 'agent')),
+      and(eq(t.evalCases.workspaceId, ws), eq(t.evalCases.id, id), this.ownerAlive()),
     );
     return r?.c;
+  }
+
+  async getConfirmedCaseOfOwner(ws: string, owner: OwnerArg, caseId: string) {
+    const o = asOwner(owner);
+    const [r] = await this.ownedCases(ws).where(
+      and(
+        eq(t.evalCases.workspaceId, ws),
+        eq(t.evalCases.id, caseId),
+        eq(t.evalCases.ownerKind, o.kind),
+        eq(t.evalCases.ownerId, o.id),
+        eq(t.evalCases.status, 'confirmed'),
+        this.ownerAlive(),
+      ),
+    );
+    return r?.c;
+  }
+
+  async insertManualCase(values: InsertEvalCase) {
+    const [row] = await this.db
+      .insert(t.evalCases)
+      .values({ ...values, origin: 'manual', status: 'confirmed', sourceFindingId: null, sourcePrId: null })
+      .returning();
+    if (!row) throw new Error('manual eval case insert returned no row');
+    return row;
   }
 
   async getCaseBySourceFinding(ws: string, findingId: string) {
@@ -110,20 +171,21 @@ export class EvalRepository implements EvalStore {
     return r?.c;
   }
 
-  async listCases(ws: string, agentId: string) {
+  async listCases(ws: string, ownerArg: OwnerArg) {
+    const owner = asOwner(ownerArg);
     const rows = await this.db
       .select()
       .from(t.evalCases)
       .where(
         and(
           eq(t.evalCases.workspaceId, ws),
-          eq(t.evalCases.ownerKind, 'agent'),
-          eq(t.evalCases.ownerId, agentId),
+          eq(t.evalCases.ownerKind, owner.kind),
+          eq(t.evalCases.ownerId, owner.id),
         ),
       )
       .orderBy(asc(t.evalCases.createdAt));
     if (rows.length === 0) return [];
-    // latest result per case: newest run, then highest position; includes running runs and skipped rows
+    // latest result per case across any run scope (AC-13); control-arm rows excluded so skills show treatment (B1)
     const latest = await this.db
       .selectDistinctOn([t.evalRunResults.caseId], {
         caseId: t.evalRunResults.caseId,
@@ -136,6 +198,7 @@ export class EvalRepository implements EvalStore {
       .where(
         and(
           eq(t.evalRuns.workspaceId, ws),
+          ne(t.evalRunResults.arm, 'control'),
           inArray(
             t.evalRunResults.caseId,
             rows.map((r) => r.id),
@@ -147,29 +210,32 @@ export class EvalRepository implements EvalStore {
     return rows.map((row) => ({ row, latest: byCase.get(row.id) ?? null }));
   }
 
-  async confirmedCasesForRun(ws: string, agentId: string) {
+  async confirmedCasesForRun(ws: string, ownerArg: OwnerArg) {
+    const owner = asOwner(ownerArg);
     const rows = await this.ownedCases(ws)
       .where(
         and(
           eq(t.evalCases.workspaceId, ws),
-          eq(t.evalCases.ownerKind, 'agent'),
-          eq(t.evalCases.ownerId, agentId),
+          eq(t.evalCases.ownerKind, owner.kind),
+          eq(t.evalCases.ownerId, owner.id),
           eq(t.evalCases.status, 'confirmed'),
+          this.ownerAlive(),
         ),
       )
       .orderBy(asc(t.evalCases.createdAt), asc(t.evalCases.id));
     return rows.map((r) => r.c);
   }
 
-  async countConfirmed(ws: string, agentId: string) {
+  async countConfirmed(ws: string, ownerArg: OwnerArg) {
+    const owner = asOwner(ownerArg);
     const [r] = await this.db
       .select({ n: count() })
       .from(t.evalCases)
       .where(
         and(
           eq(t.evalCases.workspaceId, ws),
-          eq(t.evalCases.ownerKind, 'agent'),
-          eq(t.evalCases.ownerId, agentId),
+          eq(t.evalCases.ownerKind, owner.kind),
+          eq(t.evalCases.ownerId, owner.id),
           eq(t.evalCases.status, 'confirmed'),
         ),
       );
@@ -209,7 +275,7 @@ export class EvalRepository implements EvalStore {
     await this.db.insert(t.evalRunResults).values(rows.map((r) => ({ ...r, runId })));
   }
 
-  async finishRun(runId: string, f: FinishRun) {
+  async finishRun(runId: string, f: FinishRunArg) {
     await this.db
       .update(t.evalRuns)
       .set({
@@ -227,6 +293,9 @@ export class EvalRepository implements EvalStore {
         costUsd: f.costUsd,
         durationMs: f.durationMs,
         finishedAt: f.finishedAt,
+        ...(f.controlMetrics !== undefined && { controlMetrics: f.controlMetrics }),
+        ...(f.deltaMetrics !== undefined && { deltaMetrics: f.deltaMetrics }),
+        ...(f.armStats !== undefined && { armStats: f.armStats }),
       })
       .where(eq(t.evalRuns.id, runId));
   }
@@ -239,11 +308,17 @@ export class EvalRepository implements EvalStore {
       .where(and(eq(t.evalRuns.id, runId), eq(t.evalRuns.status, 'running')));
   }
 
-  async activeRun(ws: string, agentId: string, staleAfterMs: number) {
-    return this.findActive(this.db, ws, agentId, staleAfterMs);
+  async activeRun(ws: string, owner: OwnerArg, staleAfterMs: number) {
+    return this.findActive(this.db, ws, asOwner(owner), staleAfterMs);
   }
 
-  private async findActive(db: Pick<Db, 'select'>, ws: string, agentId: string, staleAfterMs: number) {
+  private runOwnerEq = (o: Owner) =>
+    and(
+      eq(t.evalRuns.ownerKind, o.kind),
+      eq(o.kind === 'agent' ? t.evalRuns.agentId : t.evalRuns.skillId, o.id),
+    );
+
+  private async findActive(db: Pick<Db, 'select'>, ws: string, owner: Owner, staleAfterMs: number) {
     const cutoff = new Date(Date.now() - staleAfterMs);
     const [row] = await db
       .select()
@@ -251,7 +326,7 @@ export class EvalRepository implements EvalStore {
       .where(
         and(
           eq(t.evalRuns.workspaceId, ws),
-          eq(t.evalRuns.agentId, agentId),
+          this.runOwnerEq(owner),
           eq(t.evalRuns.status, 'running'),
           gt(t.evalRuns.ranAt, cutoff),
         ),
@@ -260,37 +335,37 @@ export class EvalRepository implements EvalStore {
     return row;
   }
 
-  // Per-agent advisory lock makes check + insert atomic; undefined = a live run exists.
-  async insertRunIfIdle(ws: string, agentId: string, staleAfterMs: number, values: InsertEvalRun) {
+  // Per-owner advisory lock makes check + insert atomic; undefined = a live run exists.
+  async insertRunIfIdle(ws: string, ownerArg: OwnerArg, staleAfterMs: number, values: InsertEvalRun) {
+    const owner = asOwner(ownerArg);
     return this.db.transaction(async (tx) => {
-      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${agentId}))`);
-      if (await this.findActive(tx, ws, agentId, staleAfterMs)) return undefined;
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${owner.id}))`);
+      if (await this.findActive(tx, ws, owner, staleAfterMs)) return undefined;
       const [row] = await tx.insert(t.evalRuns).values(values).returning();
       if (!row) throw new Error('eval run insert returned no row');
       return row;
     });
   }
 
-  private runsWithAgent(ws: string) {
+  private runsWithOwner(ws: string) {
     return this.db
-      .select({ run: t.evalRuns, agentName: t.agents.name })
+      .select({ run: t.evalRuns, agentName: t.agents.name, skillName: t.skills.name })
       .from(t.evalRuns)
-      .innerJoin(t.agents, eq(t.agents.id, t.evalRuns.agentId))
+      .leftJoin(t.agents, eq(t.agents.id, t.evalRuns.agentId))
+      .leftJoin(t.skills, eq(t.skills.id, t.evalRuns.skillId))
       .where(eq(t.evalRuns.workspaceId, ws))
       .$dynamic();
   }
 
-  async listRuns(ws: string, agentId: string) {
-    return this.db
-      .select({ run: t.evalRuns, agentName: t.agents.name })
-      .from(t.evalRuns)
-      .innerJoin(t.agents, eq(t.agents.id, t.evalRuns.agentId))
-      .where(and(eq(t.evalRuns.workspaceId, ws), eq(t.evalRuns.agentId, agentId)))
+  async listRuns(ws: string, ownerArg: OwnerArg) {
+    const owner = asOwner(ownerArg);
+    return this.runsWithOwner(ws)
+      .where(and(eq(t.evalRuns.workspaceId, ws), this.runOwnerEq(owner)))
       .orderBy(desc(t.evalRuns.ranAt));
   }
 
   async getRun(ws: string, id: string) {
-    const [head] = await this.runsWithAgent(ws).where(and(eq(t.evalRuns.workspaceId, ws), eq(t.evalRuns.id, id)));
+    const [head] = await this.runsWithOwner(ws).where(and(eq(t.evalRuns.workspaceId, ws), eq(t.evalRuns.id, id)));
     if (!head) return undefined;
     const results = await this.db
       .select()
@@ -300,9 +375,12 @@ export class EvalRepository implements EvalStore {
     return { ...head, results };
   }
 
-  // No case join: dataset isolation is per run (AC-54).
+  // No case join: dataset isolation is per run (AC-54). Agent runs only (B6).
   async recentRuns(ws: string, limit: number) {
-    return this.runsWithAgent(ws).orderBy(desc(t.evalRuns.ranAt)).limit(limit);
+    return this.runsWithOwner(ws)
+      .where(and(eq(t.evalRuns.workspaceId, ws), eq(t.evalRuns.ownerKind, 'agent'), sql`${t.agents.id} is not null`))
+      .orderBy(desc(t.evalRuns.ranAt))
+      .limit(limit);
   }
 
   async agentSummaries(ws: string): Promise<AgentSummaryRow[]> {
@@ -327,12 +405,19 @@ export class EvalRepository implements EvalStore {
     const runCounts = await this.db
       .select({ agentId: t.evalRuns.agentId, n: count() })
       .from(t.evalRuns)
-      .where(and(eq(t.evalRuns.workspaceId, ws), inArray(t.evalRuns.agentId, ids)))
+      .where(and(eq(t.evalRuns.workspaceId, ws), eq(t.evalRuns.ownerKind, 'agent'), inArray(t.evalRuns.agentId, ids)))
       .groupBy(t.evalRuns.agentId);
     const latest = await this.db
       .selectDistinctOn([t.evalRuns.agentId])
       .from(t.evalRuns)
-      .where(and(eq(t.evalRuns.workspaceId, ws), inArray(t.evalRuns.agentId, ids)))
+      .where(
+        and(
+          eq(t.evalRuns.workspaceId, ws),
+          eq(t.evalRuns.ownerKind, 'agent'),
+          eq(t.evalRuns.scope, 'all'),
+          inArray(t.evalRuns.agentId, ids),
+        ),
+      )
       .orderBy(t.evalRuns.agentId, desc(t.evalRuns.ranAt));
 
     const cc = new Map(caseCounts.map((c) => [c.agentId, c]));
@@ -346,6 +431,56 @@ export class EvalRepository implements EvalStore {
       confirmedTotal: cc.get(a.id)?.confirmed ?? 0,
       runsTotal: rc.get(a.id) ?? 0,
       latestRun: lr.get(a.id) ?? null,
+    }));
+  }
+
+  async skillSummaries(ws: string): Promise<SkillSummaryRow[]> {
+    const caseCounts = await this.db
+      .select({
+        skillId: t.evalCases.ownerId,
+        total: count(),
+        confirmed: sql<number>`count(*) filter (where ${t.evalCases.status} = 'confirmed')`.mapWith(Number),
+      })
+      .from(t.evalCases)
+      .innerJoin(t.skills, and(eq(t.skills.id, t.evalCases.ownerId), eq(t.skills.workspaceId, ws)))
+      .where(and(eq(t.evalCases.workspaceId, ws), eq(t.evalCases.ownerKind, 'skill')))
+      .groupBy(t.evalCases.ownerId);
+    if (caseCounts.length === 0) return [];
+    const ids = caseCounts.map((c) => c.skillId);
+
+    const skills = await this.db
+      .select({ id: t.skills.id, name: t.skills.name })
+      .from(t.skills)
+      .where(and(eq(t.skills.workspaceId, ws), inArray(t.skills.id, ids)))
+      .orderBy(asc(t.skills.name));
+    const runCounts = await this.db
+      .select({ skillId: t.evalRuns.skillId, n: count() })
+      .from(t.evalRuns)
+      .where(and(eq(t.evalRuns.workspaceId, ws), eq(t.evalRuns.ownerKind, 'skill'), inArray(t.evalRuns.skillId, ids)))
+      .groupBy(t.evalRuns.skillId);
+    const latest = await this.db
+      .selectDistinctOn([t.evalRuns.skillId])
+      .from(t.evalRuns)
+      .where(
+        and(
+          eq(t.evalRuns.workspaceId, ws),
+          eq(t.evalRuns.ownerKind, 'skill'),
+          eq(t.evalRuns.scope, 'all'),
+          inArray(t.evalRuns.skillId, ids),
+        ),
+      )
+      .orderBy(t.evalRuns.skillId, desc(t.evalRuns.ranAt));
+
+    const cc = new Map(caseCounts.map((c) => [c.skillId, c]));
+    const rc = new Map(runCounts.map((r) => [r.skillId, r.n]));
+    const lr = new Map(latest.map((r) => [r.skillId, r]));
+    return skills.map((k) => ({
+      skillId: k.id,
+      name: k.name,
+      casesTotal: cc.get(k.id)?.total ?? 0,
+      confirmedTotal: cc.get(k.id)?.confirmed ?? 0,
+      runsTotal: rc.get(k.id) ?? 0,
+      latestRun: lr.get(k.id) ?? null,
     }));
   }
 }

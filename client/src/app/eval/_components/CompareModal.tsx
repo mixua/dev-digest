@@ -5,7 +5,7 @@ import { Modal } from "@devdigest/ui";
 import type { EvalSuiteRun } from "@devdigest/shared";
 import { RunMeta, delta, fmtCost, fmtPct, type MetricKey } from "../../../components/eval";
 import { useEvalRun } from "../../../lib/hooks/evals";
-import { diffLines } from "./prompt-diff";
+import { diffLines } from "@/components/eval/prompt-diff";
 
 const ROWS: { key: MetricKey; label: string }[] = [
   { key: "recall", label: "recallShort" },
@@ -98,8 +98,8 @@ function orderRuns(a: EvalSuiteRun, b: EvalSuiteRun): [EvalSuiteRun, EvalSuiteRu
 
 function PromptDiff({ older, newer }: { older: EvalSuiteRun; newer: EvalSuiteRun }) {
   const t = useTranslations("eval.compare");
-  const oldP = older.agent_config.system_prompt;
-  const newP = newer.agent_config.system_prompt;
+  const oldP = older.agent_config?.system_prompt ?? "";
+  const newP = newer.agent_config?.system_prompt ?? "";
   return (
     <section>
       <div style={{ fontSize: 11, color: "var(--text-muted)", marginBottom: 4 }}>{t("promptDiff")}</div>
@@ -129,6 +129,7 @@ function ConfigChanges({ older, newer }: { older: EvalSuiteRun; newer: EvalSuite
   const o = older.agent_config;
   const n = newer.agent_config;
   const lines: string[] = [];
+  if (!o || !n) return null;
   if (o.model !== n.model) lines.push(t("modelChanged", { from: o.model, to: n.model }));
   if (o.strategy !== n.strategy) lines.push(t("strategyChanged", { from: o.strategy, to: n.strategy }));
   const oldSkills = new Map(o.skills.map((s) => [s.name, s.content_hash]));

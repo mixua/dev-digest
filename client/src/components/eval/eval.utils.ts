@@ -46,13 +46,40 @@ function earlierFinished(runs: EvalSuiteRun[], run: EvalSuiteRun): EvalSuiteRun[
   return earlier.filter((r) => r.status === "completed" || r.status === "partial");
 }
 
+/** Full-suite runs only; single-case runs never feed headline/delta (AC-64). */
+export function fullSuiteRuns(runs: EvalSuiteRun[]): EvalSuiteRun[] {
+  return runs.filter((r) => r.scope === "all");
+}
+
 /** Delta baseline: latest earlier finished run with the same dataset_version (A4). */
 export function previousComparable(runs: EvalSuiteRun[], run: EvalSuiteRun): EvalSuiteRun | null {
-  return earlierFinished(runs, run).find((r) => r.dataset_version === run.dataset_version) ?? null;
+  return earlierFinished(fullSuiteRuns(runs), run).find((r) => r.dataset_version === run.dataset_version) ?? null;
 }
 
 /** True when the immediately preceding finished run used a different dataset. */
 export function datasetChanged(runs: EvalSuiteRun[], run: EvalSuiteRun): boolean {
-  const prev = earlierFinished(runs, run)[0];
+  const prev = earlierFinished(fullSuiteRuns(runs), run)[0];
   return !!prev && prev.dataset_version !== run.dataset_version;
+}
+
+export type EvalAction = "run_all" | "run_case" | "run_row" | "run_skill";
+
+/** Model calls an eval action will make: N / 1 / 1 / 2N (AC-78). */
+export function callCount(action: EvalAction, n = 1): number {
+  if (action === "run_all") return n;
+  if (action === "run_skill") return 2 * n;
+  return 1;
+}
+
+/** True when a shown dry-run result was produced from different inputs than the current ones (AC-60). */
+export function isOutdated(lastRunInputs: unknown | null | undefined, currentInputs: unknown): boolean {
+  return lastRunInputs != null && JSON.stringify(lastRunInputs) !== JSON.stringify(currentInputs);
+}
+
+/** Display-only file path of a pasted unified diff (server re-derives it, AC-65). */
+export function fileFromDiff(diff: string): string | null {
+  const plus = /^\+\+\+ (?:b\/)?(\S.*)$/m.exec(diff);
+  if (plus && plus[1] !== "/dev/null") return plus[1]!.trim();
+  const git = /^diff --git a\/.+ b\/(.+)$/m.exec(diff);
+  return git ? git[1]!.trim() : null;
 }

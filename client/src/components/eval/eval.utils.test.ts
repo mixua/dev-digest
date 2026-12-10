@@ -1,10 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { makeRun } from "./eval.fixtures";
 import {
+  callCount,
   datasetChanged,
   delta,
+  fileFromDiff,
   fmtCost,
   fmtPct,
+  fullSuiteRuns,
+  isOutdated,
   previousComparable,
   promptVersionLabel,
 } from "./eval.utils";
@@ -37,5 +41,28 @@ describe("eval.utils", () => {
     expect(datasetChanged(runs, cur)).toBe(true);
     expect(previousComparable([cur, failed], cur)).toBeNull();
     expect(datasetChanged([cur, same], cur)).toBe(false);
+  });
+});
+
+describe("eval.utils (amendment 2)", () => {
+  it("test_full_suite_only_baseline: single-case runs never act as baseline", () => {
+    const full1 = makeRun({ id: "f1", started_at: "2026-01-01T00:00:00Z" });
+    const single = makeRun({ id: "s", scope: "single_case", started_at: "2026-01-02T00:00:00Z" });
+    const full2 = makeRun({ id: "f2", started_at: "2026-01-03T00:00:00Z" });
+    const runs = [full2, single, full1];
+    expect(fullSuiteRuns(runs).map((r) => r.id)).toEqual(["f2", "f1"]);
+    expect(previousComparable(runs, full2)?.id).toBe("f1");
+  });
+
+  it("callCount, isOutdated, fileFromDiff", () => {
+    expect([callCount("run_all", 5), callCount("run_row"), callCount("run_skill", 5), callCount("run_case")]).toEqual([
+      5, 1, 10, 1,
+    ]);
+    expect(isOutdated(null, { a: 1 })).toBe(false);
+    expect(isOutdated({ a: 1 }, { a: 1 })).toBe(false);
+    expect(isOutdated({ a: 1 }, { a: 2 })).toBe(true);
+    expect(fileFromDiff("--- a/x.ts\n+++ b/src/x.ts\n@@")).toBe("src/x.ts");
+    expect(fileFromDiff("+++ /dev/null")).toBeNull();
+    expect(fileFromDiff("garbage")).toBeNull();
   });
 });

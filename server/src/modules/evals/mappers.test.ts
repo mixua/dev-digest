@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toSuiteRun, toCaseRecord, toCaseResult, STALE_RUN_MS } from './mappers.js';
+import { toSuiteRun, toCaseRecord, toCaseResult, toSkillSummary, STALE_RUN_MS } from './mappers.js';
 import type { EvalRunRow, EvalCaseRow, EvalResultRow } from './repository.js';
 
 const now = new Date('2026-12-09T12:00:00Z');
@@ -53,5 +53,46 @@ describe('toCaseResult counts', () => {
       } as unknown as EvalResultRow);
     expect(mk('must_find')).toMatchObject({ expected_count: 1, got_count: 2 });
     expect(mk('must_not_flag').expected_count).toBe(0);
+  });
+});
+
+describe('amendment 2 mapping', () => {
+  const skillRun = {
+    ...run(1000, 'completed'), agentId: null, ownerKind: 'skill', skillId: 's1', scope: 'all',
+    recall: 1, precision: 0.5, citationAccuracy: 1, invalidCitations: 0, unlabeled: 0,
+    controlMetrics: { recall: 0.5, precision: 0.5, citation_accuracy: 1, invalid_citations: 0, unlabeled: 0 },
+    deltaMetrics: { recall: 50, precision: 0, citation_accuracy: 0 },
+    armStats: {
+      control: { passed: 1, total: 2, tokens_in: 1, tokens_out: 1, cost_usd: null },
+      treatment: { passed: 2, total: 2, tokens_in: 2, tokens_out: 2, cost_usd: 0.1 },
+    },
+    skillConfig: { model: 'sm' }, model: null,
+  } as unknown as EvalRunRow;
+
+  it('test_skill_run_maps_arms_and_delta', () => {
+    const out = toSuiteRun(skillRun, null, now, 'Sk');
+    expect(out).toMatchObject({ owner_kind: 'skill', agent_id: null, skill_id: 's1', skill_name: 'Sk', agent_config: null, model: 'sm' });
+    expect(out.arms?.treatment.metrics.recall).toBe(1);
+    expect(out.arms?.control.metrics.recall).toBe(0.5);
+    expect(out.arms?.delta.recall).toBe(50);
+    expect(out.arms?.treatment.passed).toBe(2);
+  });
+  it('test_single_case_scope_mapped', () => {
+    expect(toSuiteRun({ ...run(1000), scope: 'single_case', ownerKind: 'agent' } as EvalRunRow, 'A', now))
+      .toMatchObject({ scope: 'single_case', owner_kind: 'agent', arms: null, skill_id: null });
+  });
+  it('test_manual_case_origin_and_null_meta', () => {
+    const rec = toCaseRecord({ ...caseRow, origin: 'manual', inputMeta: null } as EvalCaseRow, null);
+    expect(rec).toMatchObject({ origin: 'manual', input_meta: null });
+  });
+  it('maps arm on results and skill summaries', () => {
+    const r = toCaseResult({
+      id: 'x', caseId: 'c', arm: 'control', caseSnapshot: { expectation: 'must_find' }, outcome: 'pass', passed: true,
+      errorReason: null, findings: [], missed: false, dropped: [], tokensIn: 0, tokensOut: 0, costUsd: null, durationMs: 0,
+    } as unknown as EvalResultRow);
+    expect(r.arm).toBe('control');
+    const sum = toSkillSummary({ skillId: 's1', name: 'Sk', casesTotal: 2, confirmedTotal: 1, runsTotal: 3, latestRun: skillRun }, now);
+    expect(sum).toMatchObject({ skill_id: 's1', cases_total: 2, runs_total: 3 });
+    expect(sum.latest_run?.skill_name).toBe('Sk');
   });
 });
