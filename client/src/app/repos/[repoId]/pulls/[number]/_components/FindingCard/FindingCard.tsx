@@ -57,6 +57,7 @@ export function FindingCard({
   const muted = accepted || dismissed;
 
   return (
+    <>
     <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
       <div onClick={() => setExpanded((e) => !e)} style={s.header}>
         <div style={s.badgeWrap}>
@@ -126,9 +127,11 @@ export function FindingCard({
           </div>
         </div>
       )}
-      {evalOpen && (
-        <EvalCasePreviewModal findingId={f.id} prId={prId} onClose={() => setEvalOpen(false)} />
-      )}
     </div>
+    {/* outside the card: a decided card is muted (opacity 0.6) and would fade the modal */}
+    {evalOpen && (
+      <EvalCasePreviewModal findingId={f.id} prId={prId} onClose={() => setEvalOpen(false)} />
+    )}
+    </>
   );
 }
