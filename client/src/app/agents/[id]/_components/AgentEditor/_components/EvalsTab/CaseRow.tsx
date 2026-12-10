@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
 import type { EvalCaseRecord } from "@devdigest/shared";
 import { CallCountHint, callCount } from "@/components/eval";
-import { caseStatus, severityCategory } from "./helpers";
+import { caseStatus, severityCategory } from "@/components/eval";
 
 interface Props {
   c: EvalCaseRecord;

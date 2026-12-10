@@ -5,9 +5,7 @@ import { useTranslations } from "next-intl";
 import { Badge, Button } from "@devdigest/ui";
 import type { EvalCaseRecord, EvalSuiteRun } from "@devdigest/shared";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { CallCountHint, CaseEditorModal, RunMeta, callCount, fullSuiteRuns } from "@/components/eval";
-import { EvalCaseModal } from "@/app/agents/[id]/_components/AgentEditor/_components/EvalsTab/EvalCaseModal";
-import { passingCounts } from "@/app/agents/[id]/_components/AgentEditor/_components/EvalsTab/helpers";
+import { CallCountHint, CaseEditorModal, EvalCaseModal, RunMeta, callCount, fullSuiteRuns, passingCounts } from "@/components/eval";
 import {
   useCreateManualCase,
   useDeleteEvalCase,

@@ -4,8 +4,8 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { Button, Modal, TextInput } from "@devdigest/ui";
 import type { EvalCaseRecord, EvalExpectation, UpdateEvalCaseBody } from "@devdigest/shared";
-import { useUpdateEvalCase } from "../../../../../../../lib/hooks/evals";
-import { ApiError } from "../../../../../../../lib/api";
+import { useUpdateEvalCase } from "@/lib/hooks/evals";
+import { ApiError } from "@/lib/api";
 
 const fieldStyle = { display: "flex", flexDirection: "column", gap: 4, fontSize: 13, marginBottom: 12 } as const;
 const boxStyle = {

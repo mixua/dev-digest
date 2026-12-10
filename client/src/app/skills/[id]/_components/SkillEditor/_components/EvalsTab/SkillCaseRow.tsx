@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
 import type { EvalCaseRecord } from "@devdigest/shared";
-import { caseStatus, severityCategory } from "@/app/agents/[id]/_components/AgentEditor/_components/EvalsTab/helpers";
+import { caseStatus, severityCategory } from "@/components/eval";
 
 interface Props {
   c: EvalCaseRecord;

@@ -9,11 +9,13 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import {
   CallCountHint,
   CaseEditorModal,
+  EvalCaseModal,
   MetricCards,
   RunMeta,
   callCount,
   datasetChanged,
   fullSuiteRuns,
+  passingCounts,
   previousComparable,
 } from "@/components/eval";
 import {
@@ -27,8 +29,6 @@ import {
 } from "../../../../../../../lib/hooks/evals";
 import { ApiError } from "../../../../../../../lib/api";
 import { CaseRow } from "./CaseRow";
-import { EvalCaseModal } from "./EvalCaseModal";
-import { passingCounts } from "./helpers";
 
 const START_ERRORS = [
   "no_confirmed_cases",
