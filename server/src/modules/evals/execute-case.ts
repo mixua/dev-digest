@@ -47,6 +47,7 @@ export async function executeCase(
   input: ExecuteCaseInput,
   llm: LLMProvider,
   timeoutMs: number,
+  onError?: (e: unknown) => void, // server-log hook; the result itself stays payload-free
 ): Promise<ExecuteCaseResult> {
   const start = Date.now();
   try {
@@ -69,6 +70,7 @@ export async function executeCase(
       tokensIn: out.tokensIn, tokensOut: out.tokensOut, costUsd: out.costUsd, durationMs: Date.now() - start,
     };
   } catch (e) {
+    onError?.(e);
     return {
       status: 'error', reason: errorReason(e), kept: [], dropped: [],
       tokensIn: 0, tokensOut: 0, costUsd: null, durationMs: Date.now() - start,

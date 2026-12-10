@@ -183,6 +183,15 @@ describe('RunExecutor', () => {
     expect(all.store.runs[0]).toMatchObject({ status: 'failed', statusReason: 'all_errored' });
   });
 
+  it('test_model_error_detail_logged_not_stored', async () => {
+    const s = setup(1, async () => { throw new Error('400 tool_use without tool_result'); });
+    await (await s.svc().start(WS, AGENT, s.log)).done;
+    const detail = s.log.entries.find((e) => e.msg === 'eval case error detail');
+    // the server log keeps the provider message for diagnosis; stored rows never do
+    expect(detail?.obj).toMatchObject({ case_position: 1, arm: 'agent', message: '400 tool_use without tool_result' });
+    expect(JSON.stringify(s.store.results)).not.toContain('tool_use');
+  });
+
   it('test_run_detail_all_fields (AC-31)', async () => {
     const s = setup(2, undefined, {}, [{}, { expectation: 'must_not_flag' }]);
     const r = await s.svc().start(WS, AGENT);

@@ -154,15 +154,21 @@ export class RunExecutor {
             },
             llm,
             limits.caseTimeoutMs,
+            // server log only (never stored): name + truncated message to diagnose model_error
+            (e) =>
+              logger?.info(
+                {
+                  run_id: runId, case_position: i + 1, arm: spec.arm,
+                  error: e instanceof Error ? e.name : 'Error',
+                  message: (e instanceof Error ? e.message : String(e)).slice(0, 200),
+                },
+                'eval case error detail',
+              ),
           );
         }
         if (res.status === 'error') {
           errored++;
-          // server log only (never stored)
-          logger?.info(
-            { run_id: runId, case_position: i + 1, arm: spec.arm, reason: res.reason },
-            'eval case error',
-          );
+          logger?.info({ run_id: runId, case_position: i + 1, arm: spec.arm, reason: res.reason }, 'eval case error');
         }
 
         const run: CaseRun = { caseId: c.id, status: res.status, kept: res.kept, droppedCount: res.dropped.length };
