@@ -11,9 +11,10 @@ const BINARY = 'diff --git a/src/a.ts b/src/a.ts\nBinary files a/src/a.ts and b/
 class MemStore implements EvalStore {
   cases = new Map<string, EvalCaseRow>();
   liveAgents = new Set<string>();
+  liveSkills = new Set<string>();
   private n = 0;
   private visible(ws: string, c?: EvalCaseRow) {
-    return c && c.workspaceId === ws && this.liveAgents.has(c.ownerId) ? c : undefined;
+    return c && c.workspaceId === ws && (this.liveAgents.has(c.ownerId) || this.liveSkills.has(c.ownerId)) ? c : undefined;
   }
   async insertCase(v: InsertEvalCase) {
     const ex = [...this.cases.values()].find((c) => c.sourceFindingId === v.sourceFindingId);
@@ -26,12 +27,20 @@ class MemStore implements EvalStore {
   async getCase(ws: string, id: string) {
     return this.visible(ws, this.cases.get(id));
   }
+  async insertManualCase(v: InsertEvalCase) {
+    const now = new Date();
+    const row = { id: `case-${++this.n}`, createdAt: now, updatedAt: now, ...v } as unknown as EvalCaseRow;
+    this.cases.set(row.id, row);
+    return row;
+  }
+  getConfirmedCaseOfOwner = async () => undefined;
   async getCaseBySourceFinding(ws: string, fid: string) {
     return this.visible(ws, [...this.cases.values()].find((c) => c.sourceFindingId === fid));
   }
-  async listCases(ws: string, agentId: string) {
+  async listCases(ws: string, owner: string | { id: string }) {
+    const id = typeof owner === 'string' ? owner : owner.id;
     return [...this.cases.values()]
-      .filter((c) => c.workspaceId === ws && c.ownerId === agentId)
+      .filter((c) => c.workspaceId === ws && c.ownerId === id)
       .map((row) => ({ row, latest: null }));
   }
   async updateCase(ws: string, id: string, patch: UpdateEvalCase) {
@@ -58,6 +67,7 @@ class MemStore implements EvalStore {
   getRun = async () => undefined;
   recentRuns = async () => [];
   agentSummaries = async () => [];
+  skillSummaries = async () => [];
 }
 
 interface Setup {
@@ -92,6 +102,9 @@ function setup(diff = DIFF): Setup {
     },
     agentsRepo: {
       getById: async (ws: string, id: string) => (ws === WS && store.liveAgents.has(id) ? { id, name: 'Agent One' } : undefined),
+    },
+    skillsRepo: {
+      getById: async (ws: string, id: string) => (ws === WS && store.liveSkills.has(id) ? { id, name: 'Sk' } : undefined),
     },
     llm: () => llm,
   };
@@ -246,5 +259,74 @@ describe('EvalCaseService', () => {
     const a = await s.svc.create(WS, 'f-1', {});
     await s.svc.delete(WS, a.case.id);
     expect(s.store.cases.size).toBe(0);
+  });
+
+  // ---- amendment 2: manual cases ----
+  const MANUAL = { name: 'm', input_diff: DIFF, expectation: 'must_not_flag' as const, start_line: 2, end_line: 2 };
+
+  it('test_manual_must_not_flag_confirmed_origin_manual (agent + skill owner)', async () => {
+    s.store.liveSkills.add('skill-1');
+    for (const owner of [{ kind: 'agent' as const, id: 'agent-1' }, { kind: 'skill' as const, id: 'skill-1' }]) {
+      const r = await s.svc.createManual(WS, owner, { ...MANUAL, pr_title: 'T' });
+      expect(r).toMatchObject({ origin: 'manual', status: 'confirmed', owner_kind: owner.kind, owner_id: owner.id, source_finding_id: null, file: 'src/a.ts' });
+      expect(r.input_meta).toEqual({ title: 'T', description: null });
+    }
+    const none = await s.svc.createManual(WS, 'agent-1', MANUAL);
+    expect(none.input_meta).toBeNull();
+    expect(s.llm.calls.length).toBe(0);
+  });
+
+  it('test_manual_owner_guard_404', async () => {
+    expect(await code(s.svc.createManual(WS, 'nope', MANUAL))).toMatchObject({ code: 'agent_not_found', status: 404 });
+    expect(await code(s.svc.createManual(WS, { kind: 'skill', id: 'nope' }, MANUAL))).toMatchObject({ code: 'skill_not_found', status: 404 });
+  });
+
+  it('test_manual_invalid_diff_cases', async () => {
+    const two = DIFF + '\ndiff --git a/b.ts b/b.ts\n--- a/b.ts\n+++ b/b.ts\n@@ -1 +1 @@\n-a\n+b';
+    const del = 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +0,0 @@\n-a\n-b';
+    for (const d of [two, del, 'garbage']) {
+      expect(await code(s.svc.createManual(WS, 'agent-1', { ...MANUAL, input_diff: d }))).toMatchObject({ code: 'invalid_diff', status: 422 });
+    }
+    expect(s.store.cases.size).toBe(0);
+  });
+
+  it('test_manual_60001_too_large', async () => {
+    const big = 'diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1,2 @@\n a\n+' + 'x'.repeat(60_001);
+    expect(await code(s.svc.createManual(WS, 'agent-1', { ...MANUAL, input_diff: big }))).toMatchObject({ code: 'fragment_too_large', status: 422 });
+  });
+
+  it('test_manual_off_hunk_invalid_range', async () => {
+    expect(await code(s.svc.createManual(WS, 'agent-1', { ...MANUAL, start_line: 50, end_line: 60 }))).toMatchObject({ code: 'invalid_range', status: 422 });
+    expect(s.store.cases.size).toBe(0);
+  });
+
+  it('test_patch_manual_diff_rederives_file_bumps_updated_at', async () => {
+    const a = await s.svc.createManual(WS, 'agent-1', MANUAL);
+    await new Promise((r) => setTimeout(r, 5));
+    const nd = 'diff --git a/src/z.ts b/src/z.ts\n--- a/src/z.ts\n+++ b/src/z.ts\n@@ -1,1 +1,2 @@\n one\n+two';
+    const b = await s.svc.update(WS, a.id, { input_diff: nd });
+    expect(b.file).toBe('src/z.ts');
+    expect(b.input_diff).toBe(nd);
+    expect(b.updated_at > a.updated_at).toBe(true);
+    expect(await code(s.svc.update(WS, a.id, { input_diff: 'garbage' }))).toMatchObject({ code: 'invalid_diff' });
+    // range now outside the new diff
+    expect(await code(s.svc.update(WS, a.id, { input_diff: nd, start_line: 40, end_line: 41 }))).toMatchObject({ code: 'invalid_range' });
+  });
+
+  it('test_patch_finding_case_diff_unchanged', async () => {
+    const a = await s.svc.create(WS, 'f-1', {});
+    const b = await s.svc.update(WS, a.case.id, { input_diff: 'diff --git a/q b/q' });
+    expect(b.input_diff).toBe(a.case.input_diff);
+    expect(b.file).toBe('src/a.ts');
+  });
+
+  it('test_skill_case_of_deleted_skill_404', async () => {
+    s.store.liveSkills.add('skill-1');
+    const a = await s.svc.createManual(WS, { kind: 'skill', id: 'skill-1' }, MANUAL);
+    expect((await s.svc.list(WS, { kind: 'skill', id: 'skill-1' })).length).toBe(1);
+    s.store.liveSkills.delete('skill-1');
+    expect(await code(s.svc.get(WS, a.id))).toMatchObject({ code: 'case_not_found', status: 404 });
+    expect(await code(s.svc.update(WS, a.id, { name: 'x' }))).toMatchObject({ code: 'case_not_found' });
+    expect(await code(s.svc.list(WS, { kind: 'skill', id: 'skill-1' }))).toMatchObject({ code: 'skill_not_found' });
   });
 });

@@ -4,7 +4,7 @@ import { makeRun } from "../../../components/eval/eval.fixtures";
 import { renderIntl } from "./test-utils";
 import { CompareModal } from "./CompareModal";
 
-const cfg = makeRun({ id: "x" }).agent_config;
+const cfg = makeRun({ id: "x" }).agent_config!;
 const byId: Record<string, ReturnType<typeof makeRun>> = {
   o: makeRun({ id: "o", started_at: "2026-01-01T00:00:00Z", agent_config: { ...cfg, system_prompt: "a\nb\nc" } }),
   n: makeRun({

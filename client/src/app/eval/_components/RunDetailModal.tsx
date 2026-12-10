@@ -14,7 +14,13 @@ export function RunDetailModal({ runId, onClose }: { runId: string; onClose: () 
   return (
     <Modal
       width={820}
-      title={run ? t("detailTitle", { agent: run.agent_name ?? run.agent_id }) : t("loading")}
+      title={
+        run
+          ? run.owner_kind === "skill"
+            ? t("detailTitleSkill", { skill: run.skill_name ?? run.skill_id ?? "" })
+            : t("detailTitle", { agent: run.agent_name ?? run.agent_id })
+          : t("loading")
+      }
       subtitle={run && <RunMeta run={run} />}
       onClose={onClose}
     >
@@ -28,6 +34,7 @@ export function RunDetailModal({ runId, onClose }: { runId: string; onClose: () 
           return (
             <section key={r.id} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: 10 }}>
               <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontWeight: 600 }}>
+                {r.arm !== "agent" && <span>[{t(`arm.${r.arm}`)}]</span>}
                 <span>{t(`outcome.${r.outcome}`)}</span>
                 <span>{r.case_snapshot.name}</span>
                 <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>

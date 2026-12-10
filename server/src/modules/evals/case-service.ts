@@ -2,14 +2,15 @@ import type {
   CreateEvalCaseBody,
   EvalCasePreview,
   EvalCaseRecord,
+  ManualEvalCaseBody,
   UpdateEvalCaseBody,
 } from '@devdigest/shared';
 import type { Container } from '../../platform/container.js';
 import { AppError, ValidationError } from '../../platform/errors.js';
 import { loadDiff, parseUnifiedDiff } from '../_shared/diff-loader.js';
-import { EvalRepository, type EvalStore } from './repository.js';
+import { EvalRepository, type EvalStore, type OwnerArg } from './repository.js';
 import { toCaseRecord } from './mappers.js';
-import { defaultCaseName, extractFragment, rangeInFragment } from './snapshot.js';
+import { defaultCaseName, extractFragment, parseManualDiff, rangeInFragment } from './snapshot.js';
 
 const notFound = (code: string, message: string) => new AppError(code, message, 404);
 const unprocessable = (code: string, message: string) => new AppError(code, message, 422);
@@ -24,6 +25,76 @@ export class EvalCaseService {
     const agent = await this.container.agentsRepo.getById(ws, agentId);
     if (!agent) throw notFound('agent_not_found', 'Agent not found');
     return agent;
+  }
+
+  /** Owner must exist in the workspace: agent_not_found / skill_not_found (404). */
+  private async requireOwner(ws: string, owner: OwnerArg) {
+    if (typeof owner === 'string' || owner.kind === 'agent') {
+      await this.requireAgent(ws, typeof owner === 'string' ? owner : owner.id);
+    } else if (!(await this.container.skillsRepo.getById(ws, owner.id))) {
+      throw notFound('skill_not_found', 'Skill not found');
+    }
+  }
+
+  /** Manual diff → single-file diff + file; maps domain errors to 422. */
+  private parseManual(text: string) {
+    try {
+      return parseManualDiff(text, parseUnifiedDiff);
+    } catch (e) {
+      const m = e instanceof Error ? e.message : '';
+      if (m === 'fragment_too_large') throw unprocessable('fragment_too_large', 'Diff fragment too large');
+      throw unprocessable('invalid_diff', 'Diff must contain exactly one file with added or changed lines');
+    }
+  }
+
+  /** Validates a manual body (diff then range) and returns the derived file. */
+  validateManual(body: Pick<ManualEvalCaseBody, 'input_diff' | 'start_line' | 'end_line'>) {
+    const { diff, file } = this.parseManual(body.input_diff);
+    if (rangeInFragment(diff, file, body.start_line, body.end_line) !== 'ok') {
+      throw unprocessable('invalid_range', 'Line range is outside the diff');
+    }
+    return { diff, file };
+  }
+
+  async createManual(ws: string, owner: OwnerArg, body: ManualEvalCaseBody): Promise<EvalCaseRecord> {
+    await this.requireOwner(ws, owner);
+    const o = typeof owner === 'string' ? { kind: 'agent' as const, id: owner } : owner;
+    const { file } = this.validateManual(body);
+    const meta =
+      body.pr_title || body.pr_description
+        ? { title: body.pr_title || null, description: body.pr_description || null }
+        : null;
+    const mustFind = body.expectation === 'must_find';
+    // owner/origin/status/source_* are server-decided, never from the body
+    const row = await this.store.insertManualCase({
+      workspaceId: ws,
+      ownerKind: o.kind,
+      ownerId: o.id,
+      origin: 'manual',
+      name: body.name,
+      inputDiff: body.input_diff,
+      inputMeta: meta,
+      expectedOutput: mustFind
+        ? {
+            ...(body.severity && { severity: body.severity }),
+            ...(body.category && { category: body.category }),
+            file,
+            start_line: body.start_line,
+            end_line: body.end_line,
+          }
+        : [],
+      notes: body.notes ?? null,
+      expectation: body.expectation,
+      status: 'confirmed',
+      file,
+      startLine: body.start_line,
+      endLine: body.end_line,
+      severity: body.severity ?? null,
+      category: body.category ?? null,
+      sourceFindingId: null,
+      sourcePrId: null,
+    });
+    return toCaseRecord(row, null);
   }
 
   /** Read-only: builds the proposed case; persists nothing and never calls an LLM. */
@@ -124,9 +195,9 @@ export class EvalCaseService {
     return toCaseRecord(row, null);
   }
 
-  async list(ws: string, agentId: string): Promise<EvalCaseRecord[]> {
-    await this.requireAgent(ws, agentId);
-    const rows = await this.store.listCases(ws, agentId);
+  async list(ws: string, owner: OwnerArg): Promise<EvalCaseRecord[]> {
+    await this.requireOwner(ws, owner);
+    const rows = await this.store.listCases(ws, owner);
     return rows.map((r) => toCaseRecord(r.row, r.latest));
   }
 
@@ -141,18 +212,29 @@ export class EvalCaseService {
       throw new ValidationError('Status can only change to confirmed');
     }
 
-    if (body.start_line !== undefined || body.end_line !== undefined) {
+    // input_diff is editable on manual cases only; ignored for finding-derived ones (AC-68)
+    let diffPatch: { inputDiff: string; file: string } | undefined;
+    let diffText = row.inputDiff ?? '';
+    let file = row.file;
+    if (body.input_diff !== undefined && row.origin === 'manual') {
+      const parsed = this.parseManual(body.input_diff);
+      diffPatch = { inputDiff: body.input_diff, file: parsed.file };
+      diffText = body.input_diff;
+      file = parsed.file;
+    }
+
+    if (body.start_line !== undefined || body.end_line !== undefined || diffPatch) {
       const start = body.start_line ?? row.startLine;
       const end = body.end_line ?? row.endLine;
       const ok =
         start != null &&
         end != null &&
-        row.file != null &&
-        rangeInFragment(parseUnifiedDiff(row.inputDiff ?? ''), row.file, start, end) === 'ok';
+        file != null &&
+        rangeInFragment(parseUnifiedDiff(diffText), file, start, end) === 'ok';
       if (!ok) throw unprocessable('invalid_range', 'Line range is outside the diff');
     }
 
-    // Whitelisted fields only; input_diff / meta / source_* are never patched.
+    // Whitelisted fields only; meta / source_* / owner / origin are never patched.
     const updated = await this.store.updateCase(ws, caseId, {
       ...(body.name !== undefined && { name: body.name }),
       ...(body.notes !== undefined && { notes: body.notes }),
@@ -160,6 +242,7 @@ export class EvalCaseService {
       ...(body.end_line !== undefined && { endLine: body.end_line }),
       ...(body.expectation !== undefined && { expectation: body.expectation }),
       ...(body.status !== undefined && { status: body.status }),
+      ...diffPatch,
     });
     if (!updated) throw notFound('case_not_found', 'Case not found');
     return toCaseRecord(updated, null);

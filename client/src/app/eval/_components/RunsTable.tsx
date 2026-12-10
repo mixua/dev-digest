@@ -23,6 +23,7 @@ export function fmtDate(iso: string): string {
 export function RunsTable({ runs, showAgent, selected, onToggle, onOpen }: Props) {
   const t = useTranslations("eval.dashboard.table");
   const tr = useTranslations("eval.run");
+  const ts = useTranslations("eval.scope");
   return (
     <table style={{ width: "100%", borderCollapse: "collapse" }}>
       <thead>
@@ -66,9 +67,12 @@ export function RunsTable({ runs, showAgent, selected, onToggle, onOpen }: Props
                   {label}
                 </button>
               </td>
-              <td style={cell}>{tr(`status.${r.status}`)}</td>
+              <td style={cell}>
+                {tr(`status.${r.status}`)}
+                {r.scope === "single_case" && <> · {ts("single_case")}</>}
+              </td>
               <td style={cell}>{r.model}</td>
-              <td style={cell}>{promptVersionLabel(r.agent_config.agent_version, r.agent_config.prompt_version)}</td>
+              <td style={cell}>{r.agent_config ? promptVersionLabel(r.agent_config.agent_version, r.agent_config.prompt_version) : "—"}</td>
               <td style={cell}>{shortHash(r.dataset_version)}</td>
               <td style={cell}>{fmtPct(r.metrics.recall)}</td>
               <td style={cell}>{fmtPct(r.metrics.precision)}</td>

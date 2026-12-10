@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@devdigest/ui";
 import type { EvalSuiteRun } from "@devdigest/shared";
-import { MetricCards, delta, datasetChanged, previousComparable, type MetricKey } from "../../../components/eval";
+import { CallCountHint, MetricCards, callCount, delta, datasetChanged, fullSuiteRuns, previousComparable, type MetricKey } from "../../../components/eval";
 import { ApiError } from "../../../lib/api";
 import { useEvalAgents, useEvalRuns, useStartEvalRun } from "../../../lib/hooks/evals";
 import { RunsTable } from "./RunsTable";
@@ -33,7 +33,7 @@ export function AgentEvalView({ agentId }: { agentId: string }) {
 
   const runs = runsQ.data ?? [];
   const running = runs.some((r) => r.status === "running");
-  const latest: EvalSuiteRun | undefined = runs.find((r) => r.status === "completed" || r.status === "partial");
+  const latest: EvalSuiteRun | undefined = fullSuiteRuns(runs).find((r) => r.status === "completed" || r.status === "partial");
   const baseline = latest ? previousComparable(runs, latest) : null;
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
@@ -47,7 +47,8 @@ export function AgentEvalView({ agentId }: { agentId: string }) {
     <div style={{ padding: 24, display: "grid", gap: 16 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
         <h1 style={{ margin: 0, fontSize: 20 }}>{agent?.name ?? latest?.agent_name ?? t("defaultTitle")}</h1>
-        <div style={{ marginLeft: "auto" }}>
+        <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+          <CallCountHint count={callCount("run_all", agent?.confirmed_total ?? 0)} />
           <Button
             kind="primary"
             disabled={start.isPending || running}
@@ -66,13 +67,13 @@ export function AgentEvalView({ agentId }: { agentId: string }) {
         <>
           {REGRESSION.map(({ key, label }) => {
             const d = delta(latest, baseline, key);
-            return d != null && d < 0 ? (
+            return d != null && d < 0 && latest.agent_config && baseline.agent_config ? (
               <div key={key} role="alert" style={{ border: "1px solid var(--crit)", borderRadius: 8, padding: 8 }}>
                 {t("regression", {
                   metric: tm(label),
                   points: -d,
-                  to: `v${latest.agent_config.agent_version}`,
-                  from: `v${baseline.agent_config.agent_version}`,
+                  to: `v${latest.agent_config?.agent_version}`,
+                  from: `v${baseline.agent_config?.agent_version}`,
                 })}
               </div>
             ) : null;

@@ -7,12 +7,16 @@ import type {
   EvalResultRow,
   EvalRunRow,
   EvalStore,
-  FinishRun,
+  FinishRunArg,
   InsertEvalResult,
+  OwnerArg,
 } from '../../src/modules/evals/repository.js';
 
 export const WS = 'ws1';
 export const AGENT = 'agent1';
+export const SKILL = 'skill1';
+
+const asOwner = (o: OwnerArg) => (typeof o === 'string' ? { kind: 'agent' as const, id: o } : o);
 
 export const diffText = (file = 'src/a.ts', n = 5): string =>
   `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -1,1 +1,${n} @@\n` +
@@ -66,20 +70,31 @@ export class MemStore implements EvalStore {
   failInsertResultOn: number | null = null;
   private inserted = 0;
 
-  async confirmedCasesForRun() {
-    return this.cases.filter((c) => c.status === 'confirmed');
+  private ownedBy(o: OwnerArg) {
+    const { kind, id } = asOwner(o);
+    return this.cases.filter((c) => c.ownerKind === kind && c.ownerId === id);
   }
-  async countConfirmed() {
-    return this.cases.filter((c) => c.status === 'confirmed').length;
+  async confirmedCasesForRun(_ws?: string, owner: OwnerArg = AGENT) {
+    return this.ownedBy(owner).filter((c) => c.status === 'confirmed');
+  }
+  async countConfirmed(_ws?: string, owner: OwnerArg = AGENT) {
+    return (await this.confirmedCasesForRun(_ws, owner)).length;
+  }
+  async getCase(_ws: string, id: string) {
+    return this.cases.find((c) => c.id === id);
+  }
+  async getConfirmedCaseOfOwner(_ws: string, owner: OwnerArg, caseId: string) {
+    return this.ownedBy(owner).find((c) => c.id === caseId && c.status === 'confirmed');
   }
   async insertRun(values: Partial<EvalRunRow>) {
     const row = {
       id: `run-${this.runs.length + 1}`,
       caseId: null, ranAt: new Date(), actualOutput: null, pass: null, recall: null, precision: null,
-      citationAccuracy: null, durationMs: null, costUsd: null, workspaceId: WS, agentId: AGENT,
+      citationAccuracy: null, durationMs: null, costUsd: null, workspaceId: WS, agentId: values.ownerKind === 'skill' ? null : AGENT,
       status: 'running', statusReason: null, datasetVersion: null, agentConfig: null, model: null,
       invalidCitations: null, unlabeled: null, passed: null, total: null, tokensIn: null, tokensOut: null,
-      finishedAt: null,
+      finishedAt: null, ownerKind: 'agent', skillId: null, scope: 'all', skillConfig: null,
+      controlMetrics: null, deltaMetrics: null, armStats: null,
       ...values,
     } as EvalRunRow;
     this.runs.push(row);
@@ -94,48 +109,64 @@ export class MemStore implements EvalStore {
   async insertSkippedResults(runId: string, rows: InsertEvalResult[]) {
     for (const r of rows) this.results.push({ id: `res-${this.results.length + 1}`, runId, ...r } as never);
   }
-  async finishRun(runId: string, f: FinishRun) {
+  async finishRun(runId: string, f: FinishRunArg) {
     const r = this.runs.find((x) => x.id === runId)!;
     Object.assign(r, {
       status: f.status, statusReason: f.statusReason, recall: f.metrics.recall, precision: f.metrics.precision,
       citationAccuracy: f.metrics.citation_accuracy, invalidCitations: f.metrics.invalid_citations,
       unlabeled: f.metrics.unlabeled, passed: f.passed, total: f.total, tokensIn: f.tokensIn,
       tokensOut: f.tokensOut, costUsd: f.costUsd, durationMs: f.durationMs, finishedAt: f.finishedAt,
-    });
+      ...(f.controlMetrics !== undefined && { controlMetrics: f.controlMetrics }),
+      ...(f.deltaMetrics !== undefined && { deltaMetrics: f.deltaMetrics }),
+      ...(f.armStats !== undefined && { armStats: f.armStats }),
+    } as Partial<EvalRunRow>);
   }
   async failRun(runId: string, reason: string) {
     this.failedWith.push(reason);
     const r = this.runs.find((x) => x.id === runId)!;
     if (r.status === 'running') Object.assign(r, { status: 'failed', statusReason: reason, finishedAt: new Date() });
   }
-  async activeRun(_ws: string, _agent: string, staleAfterMs: number) {
-    return this.runs.find((r) => r.status === 'running' && Date.now() - r.ranAt.getTime() < staleAfterMs);
+  async activeRun(_ws: string, owner: OwnerArg, staleAfterMs: number) {
+    const o = asOwner(owner);
+    return this.runs.find(
+      (r) =>
+        r.ownerKind === o.kind &&
+        (o.kind === 'agent' ? r.agentId : r.skillId) === o.id &&
+        r.status === 'running' &&
+        Date.now() - r.ranAt.getTime() < staleAfterMs,
+    );
   }
-  async insertRunIfIdle(ws: string, agent: string, staleAfterMs: number, values: Partial<EvalRunRow>) {
-    if (await this.activeRun(ws, agent, staleAfterMs)) return undefined;
+  async insertRunIfIdle(ws: string, owner: OwnerArg, staleAfterMs: number, values: Partial<EvalRunRow>) {
+    if (await this.activeRun(ws, owner, staleAfterMs)) return undefined;
     return this.insertRun(values);
   }
-  async listRuns() {
-    return this.runs.map((run) => ({ run, agentName: 'Agent' }));
+  async listRuns(_ws?: string, owner?: OwnerArg) {
+    const o = owner ? asOwner(owner) : undefined;
+    return this.runs
+      .filter((r) => !o || (r.ownerKind === o.kind && (o.kind === 'agent' ? r.agentId : r.skillId) === o.id))
+      .map((run) => ({ run, agentName: run.ownerKind === 'skill' ? null : 'Agent', skillName: run.ownerKind === 'skill' ? 'Skill' : null }));
   }
   async getRun(_ws: string, id: string) {
     const run = this.runs.find((r) => r.id === id);
     if (!run) return undefined;
     return {
       run,
-      agentName: 'Agent',
+      agentName: run.ownerKind === 'skill' ? null : 'Agent',
+      skillName: run.ownerKind === 'skill' ? 'Skill' : null,
       results: this.results.filter((r) => r.runId === id).sort((a, b) => a.position - b.position),
     };
   }
   async recentRuns() {
-    return this.runs.map((run) => ({ run, agentName: 'Agent' }));
+    return this.runs.map((run) => ({ run, agentName: 'Agent', skillName: null }));
   }
   async agentSummaries() {
     return [];
   }
+  async skillSummaries() {
+    return [];
+  }
   // unused by the run service
   async insertCase(): Promise<never> { throw new Error('n/a'); }
-  async getCase() { return undefined; }
   async getCaseBySourceFinding() { return undefined; }
   async listCases() { return []; }
   async updateCase() { return undefined; }
@@ -172,6 +203,10 @@ export interface HarnessOpts {
   llmThrows?: boolean;
   skills?: { name: string; body: string; enabled?: boolean }[];
   agentExists?: boolean;
+  /** Skill under eval (skill runs); omit for none. */
+  skill?: { body: string; name?: string; version?: number };
+  /** Workspace `skill_eval` feature-model override; omit for the registry default. */
+  skillEval?: { provider: string; model: string };
 }
 
 export function makeContainer(opts: HarnessOpts = {}) {
@@ -189,6 +224,22 @@ export function makeContainer(opts: HarnessOpts = {}) {
           order,
           skill: { name: s.name, body: s.body, enabled: s.enabled ?? true, type: 'rule', source: 'local', contextDocPaths: [] },
         })),
+    },
+    skillsRepo: {
+      getById: async (ws: string, id: string) =>
+        opts.skill && ws === WS && id === SKILL
+          ? { id: SKILL, workspaceId: WS, name: opts.skill.name ?? 'sec-skill', version: opts.skill.version ?? 2,
+              body: opts.skill.body, type: 'rule', source: 'local', contextDocPaths: [] }
+          : undefined,
+    },
+    // resolveFeatureModel reads `settings` rows: select().from().where()
+    db: {
+      select: () => ({
+        from: () => ({
+          where: async () =>
+            opts.skillEval ? [{ key: 'feature_models', value: { skill_eval: opts.skillEval } }] : [],
+        }),
+      }),
     },
     llm: async () => {
       if (opts.llmThrows) throw new ConfigError('OPENAI_API_KEY is not configured');

@@ -4,7 +4,7 @@ import { makeRun } from "../../../components/eval/eval.fixtures";
 import { renderIntl } from "./test-utils";
 import { AgentEvalView } from "./AgentEvalView";
 
-const cfg = makeRun({ id: "x" }).agent_config;
+const cfg = makeRun({ id: "x" }).agent_config!;
 const runs = [
   makeRun({
     id: "r3",

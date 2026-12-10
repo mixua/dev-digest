@@ -16,6 +16,7 @@ const agents = [
 vi.mock("../../../lib/hooks/evals", () => ({
   useEvalAgents: () => ({ data: agents }),
   useRecentEvalRuns: () => ({ data: runs }),
+  useEvalSkills: () => ({ data: [] }),
   useEvalRun: () => ({ data: undefined, isLoading: true }),
 }));
 

@@ -3,17 +3,28 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { useEvalAgents, useRecentEvalRuns } from "../../../lib/hooks/evals";
-import { fmtPct, promptVersionLabel } from "../../../components/eval";
+import { useEvalAgents, useEvalSkills, useRecentEvalRuns } from "../../../lib/hooks/evals";
+import { fmtPct, promptVersionLabel, type MetricKey } from "../../../components/eval";
 import { RunsTable, fmtDate } from "./RunsTable";
 import { RunDetailModal } from "./RunDetailModal";
+
+const SKILL_METRICS: { key: MetricKey; label: "recall" | "precision" | "citation" }[] = [
+  { key: "recall", label: "recall" },
+  { key: "precision", label: "precision" },
+  { key: "citation_accuracy", label: "citation" },
+];
+
+const fmtPts = (d: number | null | undefined) => (d == null ? "n/a" : `${d > 0 ? "+" : d < 0 ? "−" : "±"}${Math.abs(d)} pts`);
 
 /** Eval Dashboard: agents with eval cases + the 20 latest runs (AC-46). */
 export function EvalDashboard() {
   const t = useTranslations("eval.dashboard");
   const agents = useEvalAgents();
   const recent = useRecentEvalRuns(20);
+  const skills = useEvalSkills();
   const [openRun, setOpenRun] = useState<string | null>(null);
+
+  const agentRuns = (recent.data ?? []).filter((r) => r.owner_kind === "agent"); // skill runs live in the Skills section (B6)
 
   if (agents.isLoading || recent.isLoading) return <div role="status" style={{ padding: 24 }}>{t("loading")}</div>;
   if (agents.isError || recent.isError) return <div role="alert" style={{ padding: 24 }}>{t("loadError")}</div>;
@@ -42,7 +53,7 @@ export function EvalDashboard() {
                 <div style={{ fontSize: 13, marginTop: 4 }}>
                   {l ? (
                     <>
-                      {t("latestRun")}: {promptVersionLabel(l.agent_config.agent_version, l.agent_config.prompt_version)} ·{" "}
+                      {t("latestRun")}: {l.agent_config ? promptVersionLabel(l.agent_config.agent_version, l.agent_config.prompt_version) : "—"} ·{" "}
                       {fmtDate(l.started_at)} · {l.passed}/{l.total} · {t("table.recall")} {fmtPct(l.metrics.recall)} ·{" "}
                       {t("table.precision")} {fmtPct(l.metrics.precision)} · {t("table.citation")}{" "}
                       {fmtPct(l.metrics.citation_accuracy)}
@@ -57,9 +68,48 @@ export function EvalDashboard() {
         </div>
       </section>
       <section>
+        <h2 style={{ fontSize: 14 }}>{t("skillsHeading")}</h2>
+        {skills.data?.length === 0 && <p>{t("noSkills")}</p>}
+        <div style={{ display: "grid", gap: 10 }}>
+          {skills.data?.map((s) => {
+            const arms = s.latest_run?.arms;
+            return (
+              <div key={s.skill_id} style={{ border: "1px solid var(--border)", borderRadius: 8, padding: 12 }}>
+                <div style={{ display: "flex", gap: 12, alignItems: "baseline" }}>
+                  <strong>{s.name}</strong>
+                  <Link
+                    href={`/skills/${s.skill_id}?tab=evals`}
+                    style={{ marginLeft: "auto" }}
+                    aria-label={`${t("viewAgent")} ${s.name}`}
+                  >
+                    {t("viewAgent")}
+                  </Link>
+                </div>
+                <div style={{ fontSize: 12, color: "var(--text-muted)" }}>
+                  {t("skillCases", { cases: s.cases_total, runs: s.runs_total })}
+                </div>
+                <div style={{ fontSize: 13, marginTop: 4 }}>
+                  {arms ? (
+                    SKILL_METRICS.map(({ key, label }, i) => (
+                      <span key={key}>
+                        {i > 0 && " · "}
+                        {t(`table.${label}`)} {fmtPct(arms.treatment.metrics[key])} ({t("skillDeltaVsControl")}{" "}
+                        {fmtPts(arms.delta[key])})
+                      </span>
+                    ))
+                  ) : (
+                    t("skillNeverRun")
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+      <section>
         <h2 style={{ fontSize: 14 }}>{t("recentRunsAll")}</h2>
-        {recent.data?.length ? (
-          <RunsTable runs={recent.data} showAgent onOpen={setOpenRun} />
+        {agentRuns.length ? (
+          <RunsTable runs={agentRuns} showAgent onOpen={setOpenRun} />
         ) : (
           <p>{t("noRuns")}</p>
         )}

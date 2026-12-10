@@ -3,8 +3,10 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
+import type { EvalDryRunResult } from "@devdigest/shared";
 import { Button, FormField, Modal, TextInput, Textarea } from "@devdigest/ui";
-import { useEvalCasePreview, useCreateEvalCase } from "@/lib/hooks/evals";
+import { CallCountHint, DryRunResult, callCount, isOutdated } from "@/components/eval";
+import { useEvalCasePreview, useCreateEvalCase, useFindingDryRun } from "@/lib/hooks/evals";
 import { useToast } from "@/lib/toast";
 
 const KNOWN_ERRORS = new Set([
@@ -29,6 +31,12 @@ const pre: React.CSSProperties = {
   borderRadius: 6,
 };
 
+const DRY_ERRORS = new Set(["invalid_range", "provider_not_configured", "llm_failed", "eval_timeout", "rate_limited"]);
+const dryCode = (e: unknown) => {
+  const c = (e as { code?: string } | null)?.code;
+  return c && DRY_ERRORS.has(c) ? c : "generic";
+};
+
 const errCode = (e: unknown) => {
   const c = (e as { code?: string } | null)?.code;
   return c && KNOWN_ERRORS.has(c) ? c : "generic";
@@ -47,6 +55,9 @@ export function EvalCasePreviewModal({
   const toast = useToast();
   const preview = useEvalCasePreview(findingId);
   const create = useCreateEvalCase(prId);
+  const dry = useFindingDryRun(findingId);
+  const tAll = useTranslations("eval");
+  const [last, setLast] = React.useState<{ inputs: unknown; result: EvalDryRunResult } | null>(null);
 
   const [name, setName] = React.useState<string | null>(null);
   const [start, setStart] = React.useState<string | null>(null);
@@ -62,6 +73,11 @@ export function EvalCasePreviewModal({
   const endN = Number(endV);
   const rangeOk = Number.isInteger(startN) && Number.isInteger(endN) && startN >= 1 && endN >= startN;
   const draft = p?.expectation === "must_not_flag";
+
+  const dryInputs = { name: nameV.trim(), start_line: startN, end_line: endN };
+  const runCase = () =>
+    dry.mutate(dryInputs, { onSuccess: (result) => setLast({ inputs: dryInputs, result }) });
+  const busy = create.isPending || dry.isPending;
 
   const save = () =>
     create.mutate(
@@ -83,12 +99,22 @@ export function EvalCasePreviewModal({
       title={t("modalTitle")}
       onClose={onClose}
       footer={
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center" }}>
           <Button kind="secondary" onClick={onClose}>{t("cancel")}</Button>
+          <CallCountHint count={callCount("run_case")} />
+          <Button
+            kind="secondary"
+            onClick={runCase}
+            aria-busy={dry.isPending}
+            disabled={!p || !nameV.trim() || !rangeOk || busy}
+          >
+            {dry.isPending ? tAll("runCase.running") : tAll("runCase.label")}
+          </Button>
           <Button
             kind="primary"
             onClick={save}
-            disabled={!p || !nameV.trim() || !rangeOk || create.isPending}
+            aria-busy={create.isPending}
+            disabled={!p || !nameV.trim() || !rangeOk || busy}
           >
             {create.isPending ? t("saving") : draft ? t("saveDraft") : t("save")}
           </Button>
@@ -146,6 +172,12 @@ export function EvalCasePreviewModal({
               <Textarea value={notesV} onChange={setNotes} />
             </FormField>
           </>
+        )}
+        {last && <DryRunResult result={last.result} outdated={isOutdated(last.inputs, dryInputs)} />}
+        {dry.isError && (
+          <div role="alert" style={{ color: "var(--crit)" }}>
+            {tAll(`caseEditor.errors.${dryCode(dry.error)}`)}
+          </div>
         )}
         {create.isError && (
           <div role="alert" style={{ color: "var(--crit)" }}>

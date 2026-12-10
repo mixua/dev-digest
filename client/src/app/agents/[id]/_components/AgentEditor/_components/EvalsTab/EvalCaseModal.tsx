@@ -29,12 +29,15 @@ export function EvalCaseModal({ c, onClose }: { c: EvalCaseRecord; onClose: () =
   const [end, setEnd] = React.useState(String(c.end_line ?? ""));
   const [expectation, setExpectation] = React.useState<EvalExpectation>(c.expectation);
   const [error, setError] = React.useState<string | null>(null);
+  const [diff, setDiff] = React.useState(c.input_diff);
   const isDraft = c.status === "draft";
+  const isManual = c.origin === "manual";
 
   const save = () => {
     const patch: UpdateEvalCaseBody = { name, notes };
     if (start !== "") patch.start_line = Number(start);
     if (end !== "") patch.end_line = Number(end);
+    if (isManual && diff !== c.input_diff) patch.input_diff = diff;
     if (isDraft) patch.expectation = expectation;
     setError(null);
     update.mutate(
@@ -45,6 +48,10 @@ export function EvalCaseModal({ c, onClose }: { c: EvalCaseRecord; onClose: () =
           setError(
             e instanceof ApiError && e.code === "invalid_range"
               ? t("invalidRange")
+              : e instanceof ApiError && e.code === "invalid_diff"
+                ? t("invalidDiff")
+                : e instanceof ApiError && e.code === "fragment_too_large"
+                  ? t("fragmentTooLarge")
               : e instanceof ApiError && e.status === 422
                 ? t("validationError")
                 : t("saveError"),
@@ -68,7 +75,7 @@ export function EvalCaseModal({ c, onClose }: { c: EvalCaseRecord; onClose: () =
           <Button kind="secondary" onClick={onClose}>
             {t("close")}
           </Button>
-          <Button kind="primary" disabled={update.isPending || !name.trim()} onClick={save}>
+          <Button kind="primary" disabled={update.isPending || !name.trim() || !diff.trim()} onClick={save}>
             {update.isPending ? t("saving") : t("save")}
           </Button>
         </div>
@@ -105,12 +112,25 @@ export function EvalCaseModal({ c, onClose }: { c: EvalCaseRecord; onClose: () =
             <TextInput type="number" value={end} onChange={setEnd} aria-label={t("endLine")} />
           </label>
         </div>
-        <div style={fieldStyle}>
-          {t("fragment")}
-          <pre className="mono" style={preStyle}>
-            {c.input_diff}
-          </pre>
-        </div>
+        {isManual ? (
+          <label style={fieldStyle}>
+            {t("diffEditable")}
+            <textarea
+              className="mono"
+              value={diff}
+              rows={8}
+              onChange={(e) => setDiff(e.target.value)}
+              style={{ ...boxStyle, fontSize: 12 }}
+            />
+          </label>
+        ) : (
+          <div style={fieldStyle}>
+            {t("fragment")}
+            <pre className="mono" style={preStyle}>
+              {c.input_diff}
+            </pre>
+          </div>
+        )}
         <div style={fieldStyle}>
           {t("prMeta")}
           <pre className="mono" style={preStyle}>

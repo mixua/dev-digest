@@ -6,8 +6,19 @@ import { useTranslations } from "next-intl";
 import { Badge, Button } from "@devdigest/ui";
 import type { EvalCaseRecord } from "@devdigest/shared";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { MetricCards, RunMeta, datasetChanged, previousComparable } from "@/components/eval";
 import {
+  CallCountHint,
+  CaseEditorModal,
+  MetricCards,
+  RunMeta,
+  callCount,
+  datasetChanged,
+  fullSuiteRuns,
+  previousComparable,
+} from "@/components/eval";
+import {
+  useAgentDryRun,
+  useCreateManualCase,
   useDeleteEvalCase,
   useEvalCases,
   useEvalRuns,
@@ -33,10 +44,13 @@ export function EvalsTab({ agentId }: { agentId: string }) {
   const start = useStartEvalRun(agentId);
   const update = useUpdateEvalCase();
   const del = useDeleteEvalCase();
+  const dryRun = useAgentDryRun(agentId);
+  const createManual = useCreateManualCase({ kind: "agent", id: agentId });
+  const [creating, setCreating] = React.useState(false);
   const [editing, setEditing] = React.useState<EvalCaseRecord | null>(null);
   const [deleting, setDeleting] = React.useState<EvalCaseRecord | null>(null);
 
-  const latest = runs?.find((r) => r.status === "completed" || r.status === "partial") ?? null;
+  const latest = fullSuiteRuns(runs ?? []).find((r) => r.status === "completed" || r.status === "partial") ?? null;
   const running = start.isPending || !!runs?.some((r) => r.status === "running");
   const { passing, total } = passingCounts(cases ?? []);
   const startCode = start.error instanceof ApiError ? start.error.code : undefined;
@@ -52,7 +66,8 @@ export function EvalsTab({ agentId }: { agentId: string }) {
           <Link href={`/eval/${agentId}`} style={{ fontSize: 13, color: "var(--accent)" }}>
             {t("run.viewDashboard")}
           </Link>
-          <div style={{ marginLeft: "auto" }}>
+          <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: 8 }}>
+            <CallCountHint count={callCount("run_all", total)} />
             <Button kind="primary" size="sm" disabled={running} aria-busy={running} onClick={() => start.mutate()}>
               {running ? t("run.running") : t("run.runAll")}
             </Button>
@@ -83,6 +98,11 @@ export function EvalsTab({ agentId }: { agentId: string }) {
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <h2 style={{ fontSize: 15, fontWeight: 700 }}>{t("evalsTab.casesHeading")}</h2>
           <Badge mono>{t("cases.badge", { passing, total })}</Badge>
+          <div style={{ marginLeft: "auto" }}>
+            <Button kind="secondary" size="sm" onClick={() => setCreating(true)}>
+              {t("evalsTab.newEvalCase")}
+            </Button>
+          </div>
         </div>
         {isLoading ? (
           <div style={{ color: "var(--text-muted)" }}>{t("evalsTab.loadingCases")}</div>
@@ -95,6 +115,8 @@ export function EvalsTab({ agentId }: { agentId: string }) {
                 key={c.id}
                 c={c}
                 busy={update.isPending}
+                runBusy={running}
+                onRun={() => start.mutate({ case_id: c.id })}
                 onConfirm={() => update.mutate({ id: c.id, patch: { status: "confirmed" } })}
                 onEdit={() => setEditing(c)}
                 onDelete={() => setDeleting(c)}
@@ -104,6 +126,14 @@ export function EvalsTab({ agentId }: { agentId: string }) {
         )}
       </section>
 
+      {creating && (
+        <CaseEditorModal
+          owner={{ kind: "agent", id: agentId }}
+          onClose={() => setCreating(false)}
+          onDryRun={(body) => dryRun.mutateAsync(body)}
+          onSave={(body) => createManual.mutateAsync(body)}
+        />
+      )}
       {editing && <EvalCaseModal c={editing} onClose={() => setEditing(null)} />}
       {deleting && (
         <ConfirmDialog

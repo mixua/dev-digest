@@ -8,6 +8,7 @@ import { FindingCard } from "./FindingCard";
 
 vi.mock("@/lib/hooks/evals", () => ({
   useEvalCasePreview: () => ({ isLoading: true }),
+  useFindingDryRun: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
   useCreateEvalCase: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
 }));
 vi.mock("@/lib/toast", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));

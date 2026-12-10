@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EvalRunService } from '../src/modules/evals/run-service.js';
 import { DEFAULT_LIMITS } from '../src/modules/evals/run-executor.js';
+import { datasetVersion } from '../src/modules/evals/snapshot.js';
 import {
   AGENT, MemStore, ScriptedLLM, WS, diffText, finding, logSink, makeCase, makeContainer,
   type HarnessOpts, type Script,
@@ -252,6 +253,51 @@ describe('RunExecutor', () => {
     expect(s.store.runs[0]).toMatchObject({ status: 'partial', statusReason: 'case_cap', total: 52, passed: 50 });
     expect(s.store.runs[0]!.recall).toBeCloseTo(50 / 52);
     expect(s.log.entries[0]!.obj).toMatchObject({ cases_total: 52, cases_skipped: 2, agent_calls: 50 });
+  });
+});
+
+describe('single-case run (AC-62/AC-63)', () => {
+  it('test_single_case_run_scope_and_dataset_version', async () => {
+    const s = setup(3);
+    const r = await s.svc().start(WS, AGENT, s.log, { case_id: 'case-002' });
+    await r.done;
+    expect(s.llm.calls).toHaveLength(1);
+    expect(s.store.runs[0]).toMatchObject({ scope: 'single_case', total: 1, status: 'completed' });
+    expect(s.store.results).toHaveLength(1);
+    expect(s.store.runs[0]!.datasetVersion).toBe(datasetVersion([s.store.cases[1]!]));
+    expect(s.store.runs[0]!.datasetVersion).not.toBe(datasetVersion(s.store.cases));
+  });
+
+  it('test_single_case_draft_422_case_not_confirmed', async () => {
+    const s = setup(2, undefined, {}, [{}, { status: 'draft' }]);
+    expect(await code(s.svc().start(WS, AGENT, undefined, { case_id: 'case-002' }))).toMatchObject({
+      code: 'case_not_confirmed', statusCode: 422,
+    });
+    expect(s.store.runs).toHaveLength(0);
+  });
+
+  it('test_single_case_foreign_case_404', async () => {
+    const s = setup(1, undefined, {}, [{}]);
+    s.store.cases.push(makeCase(9, { ownerId: 'other-agent' }), makeCase(8, { ownerKind: 'skill', ownerId: 'skill1' }));
+    for (const id of ['nope', 'case-009', 'case-008']) {
+      expect(await code(s.svc().start(WS, AGENT, undefined, { case_id: id }))).toMatchObject({
+        code: 'case_not_found', statusCode: 404,
+      });
+    }
+    expect(s.store.runs).toHaveLength(0);
+  });
+
+  it('test_single_case_409_while_running', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const s = setup(2, async () => { await gate; return {}; });
+    const svc = s.svc();
+    const first = await svc.start(WS, AGENT);
+    expect(await code(svc.start(WS, AGENT, undefined, { case_id: 'case-001' }))).toMatchObject({
+      code: 'eval_run_in_progress', statusCode: 409,
+    });
+    release();
+    await first.done;
   });
 });
 
