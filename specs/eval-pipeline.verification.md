@@ -122,3 +122,39 @@ Other known limitation from the spec:
 ## Final gate: PASS
 
 All 54 automated ACs have implementation and test evidence. AC-52 and AC-53 are PASS-MANUAL on the recorded delivery evidence. The earlier AC-40 PARTIAL is closed by 3da51b9.
+
+---
+
+# Verification — Amendment 2 / 2.1 (mentor follow-ups, 2026-12-10)
+
+- Scope: AC-57..AC-78 (new) + changed AC-13, 15, 37, 38, 44, 46, 48; decisions D-8..D-15; plan Phase 7 (T15–T25).
+- Commits: `34578da..HEAD` (b78af53 W7, 22c91be W8, dff74e9 W9, 9b91eaa, 6057abb W10, d19609b T25, 049432a refactor).
+- Verifiers: `plan-verifier` (Sonnet) — **PASS**, 0 PARTIAL / 0 MISSING; `architecture-reviewer` (Sonnet) — **PASS** (0 critical / 0 high; the 2 medium cross-feature imports fixed in 049432a).
+
+| AC | status | implementation | test |
+|---|---|---|---|
+| AC-13 | PASS | latest result across scopes, control arm excluded (`repository.ts`) | `mappers.test.ts`, `EvalsTab.test.tsx` |
+| AC-15 | PASS | `input_diff` editable only for manual cases (`case-service.ts`) | `test_patch_finding_case_diff_unchanged`, contract parity |
+| AC-37/38/44 | PASS | `fullSuiteRuns` (`components/eval/eval.utils.ts`) | `test_full_suite_only_baseline`, "headline metrics ignore a newer single-case run" |
+| AC-46 | PASS | agent-only recent runs (`repository.ts`, `EvalDashboard.tsx`) | `EvalDashboard.test.tsx` |
+| AC-48 | PASS | `eval.json` keys; skill tab label hardcoded (B4) | `CaseEditorModal.test.tsx` |
+| AC-57 | PASS | `dry-run-service.ts` + `execute-case.ts`; Run case in `CaseEditorModal` / `EvalCasePreviewModal` | `test_execute_case_one_call`, `eval-dry-run.test.ts`, it `test_dry_run_one_call_and_row_counts_unchanged` |
+| AC-58 | PASS | dry-run service holds no store | `eval-dry-run.test.ts`, it row-count test |
+| AC-59 | PASS | 504 `eval_timeout` / 502 `llm_failed`, 120 s | `eval-dry-run.test.ts`, it `test_dry_run_codes_zero_calls` |
+| AC-60 | PASS | Cancel · Run case · Save / Save as draft, `aria-busy`, outdated marker | `CaseEditorModal.test.tsx`, `EvalCasePreviewModal.test.tsx` |
+| AC-61 | PASS (live) | route rateLimit 10/min → `rate_limited` 429 | live curl: 10×422 `invalid_diff` then 429 `{"error":{"code":"rate_limited"}}`, 0 model calls |
+| AC-62 | PASS | `scope: single_case`, single-case `dataset_version`; "single case" label | it `test_single_case_run_202_one_result_scope_label`, `test_single_case_run_scope_and_dataset_version` |
+| AC-63 | PASS | `case_not_found` 404 / `case_not_confirmed` 422; drafts disabled | it `test_single_case_draft_422_foreign_404_running_409` |
+| AC-64 | PASS | `scope='all'` for summaries/headline | `EvalsTab.test.tsx`, `eval.utils.test.ts` |
+| AC-65..69 | PASS | Case Editor (agent + skill), `parseManualDiff`, manual = confirmed, diff edit, neutral framing | `case-input.test.ts`, `eval-case-service.test.ts`, it `test_manual_case_create_confirmed_both_kinds`, `test_patch_manual_diff_new_dataset_version_next_run` |
+| AC-70..75 | PASS | skill tab, control/treatment arms, baseline snapshot, Δ, caps | `eval-skill-run.test.ts`, `SkillEvalsTab.test.tsx`, it `test_skill_run_2_calls_per_case_arms_persisted`, `test_skill_run_model_follows_skill_eval_setting`, `test_skill_run_partial_case_cap_and_409` |
+| AC-76 | PASS | owner-kind isolation; skill delete cascades runs, cases 404 | it `test_agent_routes_exclude_skill_cases_and_vice_versa`, `test_skill_delete_cascades_runs_cases_404` |
+| AC-77 | PASS | `/eval-skills`, dashboard Skills section | it `test_eval_skills_summary`, `EvalDashboard.test.tsx` |
+| AC-78 | PASS | `CallCountHint` on every trigger; cost in `DryRunResult` | `CaseEditorModal.test.tsx` (`test_call_count_hint_values`), `eval.utils.test.ts` |
+
+## Gates (Amendment 2)
+- `cd server && pnpm verify:l06` — 5 files, **100 tests** (adds `snapshot.test.ts`).
+- Server unit 558; integration `evals.it` 16 + `evals-a2.it` 12 + migrations + settings-models; `reviews.it` green with dev servers stopped (load-sensitive 10 s wait).
+- Client typecheck clean, 142 tests, `pnpm build` green; reviewer-core 25.
+
+## Final gate (Amendment 2): PASS
