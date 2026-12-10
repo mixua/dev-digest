@@ -1,11 +1,25 @@
 # Implementation Plan: Eval Pipeline (product regression harness for review agents)
 
+## SPEC GAPS (Amendment 2) → labelled assumptions
+These are planned around; the spec is amended through spec-creator, not here.
+- **B1 Skill case row status.** AC-70 reuses the AC-13 row layout, but a skill run has two result rows per case (control, treatment). → The row status, caption and `X / Y passing` badge come from the **treatment** arm of the latest skill run. Control appears only in the run view.
+- **B2 By-id case routes vs AC-76.** AC-76 says skill cases are "reachable only through their skill", but `GET/PATCH/DELETE /eval-cases/:id` are owner-agnostic. → Keep the by-id routes for both kinds, guarded by owner existence: agent → `case_not_found` if the agent is gone, skill → `case_not_found` if the skill is gone. Every **owner-scoped** route filters by `owner_kind`: agent case list, agent per-case Run (`case_id` of a skill case → 404 `case_not_found`), skill list/run. `GET /eval-runs/:id` returns both kinds (spec Contracts).
+- **B3 Manual PR meta shape (AC-67, AC-69).** A manual case has no repo, PR number or author. → Add a new `EvalManualMeta {title: string|null, description: string|null}`; `EvalCaseRecord.input_meta` becomes `EvalPrMeta | EvalManualMeta | null`.
+  - Task framing: a manual case uses a neutral line ("Review the following change."), with `Title: <title>` only when a title was given. There is never a PR number or author.
+  - The description section is present only when a description was given. With no meta at all, there is neither a title nor a description (AC-69 as written).
+- **B4 SkillEditor tab label (AC-48).** The exception names only the AgentEditor tab. SkillEditor tab labels are hardcoded in `SkillEditor.tsx` (`label: "Config"`, …). → Follow that existing pattern (`label: "Evals"`) and flag it for the next spec touch.
+- **B5 `429 rate_limited` envelope (AC-61).** `@fastify/rate-limit` errors fall through the app's error handler as `internal_error` with status 429. → The dry-run routes set `errorResponseBuilder` to return an `AppError('rate_limited', …, 429)`, keyed by workspace (as `brief/routes.ts` does). Rate limiting is off under `NODE_ENV=test`, so 429 is checked live with curl.
+- **B6 Recent runs table (AC-46) and skill runs.** → "Recent eval runs · all agents" lists agent runs only (`owner_kind='agent'`); skill runs appear in the Skills section and the skill tab (D-14: never mixed).
+- **B7 Disabled skill.** → A skill with `enabled=false` can still be evaluated; the run is isolated from any agent, so `enabled` is irrelevant.
+- **B8 Skill-run storage (plan choice, not a spec change).** For a skill run, the existing headline columns (`recall`, `precision`, `citation_accuracy`, `passed`, `total`, tokens, cost) hold the **treatment** arm. Control, Δ and per-arm stats live in new jsonb columns, so the existing agent-run readers stay correct.
+
 ## Overview
 Turn decided findings into frozen eval cases, run an agent's current config over all confirmed cases
 (one review pass per case, same grounding gate), and score the run with a pure, zero-LLM function.
 Show metrics, history, Compare (deltas and prompt diff) in an AgentEditor Evals tab and a sidebar Eval
 Dashboard. A narrow `verify:l06` gate proves scoring, snapshot isolation and contract parity.
-Source: `specs/eval-pipeline.md` (SPEC-2026-12-09-eval-pipeline, approved + Amendment 1, AC-1..AC-56, D-1..D-7).
+Source: `specs/eval-pipeline.md` (SPEC-2026-12-09-eval-pipeline, approved + Amendments 1 and 2, AC-1..AC-78, D-1..D-14).
+Status: T1–T14 (AC-1..AC-56) are done and committed. Phase 7 (T15–T25) plans Amendment 2 (`bb2c980`).
 Extra constraints: HW06 addendum §B.1 (verify:l06) and §B.2 (schema).
 
 ## Execution mode
@@ -172,7 +186,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
 
 ### Phase 1 — Foundations (Wave 1, parallel)
 
-- [ ] **T1 schema + migration [AC-9, AC-16, AC-54]** → AC-9 (unique `source_finding_id`), AC-16 (`case_id ON DELETE SET NULL` on results), AC-54 (`eval_runs.agent_id` and `eval_run_results.run_id` cascade) → `server/test/evals.it.test.ts` › *raw duplicate insert violates unique*, `server/test/eval-migrations.it.test.ts`.
+- [x] **T1 schema + migration [AC-9, AC-16, AC-54]** → AC-9 (unique `source_finding_id`), AC-16 (`case_id ON DELETE SET NULL` on results), AC-54 (`eval_runs.agent_id` and `eval_run_results.run_id` cascade) → `server/test/evals.it.test.ts` › *raw duplicate insert violates unique*, `server/test/eval-migrations.it.test.ts`.
   - **AC-IDs:** AC-9, AC-16, AC-54 (DB guarantees; the behaviour is closed in T6/T8)
   - **Action:** edit `server/src/db/schema/eval.ts` additively. Postgres types: `timestamptz`, `text`, `jsonb`.
     - `evalCases`, add:
@@ -214,7 +228,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
     - the SQL contains only `ALTER TABLE … ADD COLUMN`, `ALTER COLUMN "case_id" DROP NOT NULL`, `CREATE TABLE "eval_run_results"`, `CREATE INDEX`, `ADD CONSTRAINT` (FK and unique), with **no** `DROP TABLE`/`DROP COLUMN`/`RENAME`;
     - after approval, `pnpm db:migrate` exits 0.
 
-- [ ] **T2 contracts + parity [AC-50]** → AC-50 → `server/test/eval-contracts-parity.test.ts`.
+- [x] **T2 contracts + parity [AC-50]** → AC-50 → `server/test/eval-contracts-parity.test.ts`.
   - **AC-IDs:** AC-50 (plus shapes for every endpoint)
   - **Action:**
     1. Create `contracts/eval-suite.ts` in **both** copies, byte-identical, and add `export * from './contracts/eval-suite.js';` to both `vendor/shared/index.ts`. First grep the barrel for name collisions.
@@ -254,7 +268,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
     - `cd client && pnpm typecheck` green;
     - deliberately editing one block in the client copy turns the parity test red (verify once, then revert).
 
-- [ ] **T3 scoring + snapshot, pure and test-first [AC-8, AC-12, AC-23, AC-24, AC-33, AC-34, AC-35, AC-36]** → AC-33..36 → `server/src/modules/evals/scoring.test.ts`; AC-8, AC-12, AC-23, AC-24 → `server/src/modules/evals/snapshot.test.ts`.
+- [x] **T3 scoring + snapshot, pure and test-first [AC-8, AC-12, AC-23, AC-24, AC-33, AC-34, AC-35, AC-36]** → AC-33..36 → `server/src/modules/evals/scoring.test.ts`; AC-8, AC-12, AC-23, AC-24 → `server/src/modules/evals/snapshot.test.ts`.
   - **AC-IDs:** AC-8, AC-12, AC-23, AC-24, AC-33, AC-34, AC-35, AC-36
   - **Action, in this order:**
     1. **Write `scoring.test.ts` first, table-driven. It must be red before step 2.** Cases:
@@ -299,7 +313,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
 
 ### Phase 2 — Server infra + client data (Wave 2, parallel)
 
-- [ ] **T4 shared prep + finding read model [AC-10 server side]** → AC-10 → `server/test/reviews-helpers.test.ts` › *findingRowToDto carries eval_case_id* + the existing reviews tests stay green.
+- [x] **T4 shared prep + finding read model [AC-10 server side]** → AC-10 → `server/test/reviews-helpers.test.ts` › *findingRowToDto carries eval_case_id* + the existing reviews tests stay green.
   - **AC-IDs:** AC-10 (server)
   - **Action:**
     1. Move `loadDiff` and `diffFromPrFiles` to `server/src/modules/_shared/diff-loader.ts`, and also re-export `parseUnifiedDiff` from there. `reviews/diff-loader.ts` becomes re-exports only (Rec1).
@@ -318,7 +332,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
     - do not change `run-executor.ts` behaviour; its imports keep working through the re-exports.
   - **Acceptance:** `cd server && pnpm typecheck && pnpm exec vitest run --exclude '**/*.it.test.ts'` green. `reviews.it.test.ts` is still green when Docker is available.
 
-- [ ] **T5 eval repository + mappers [AC-9, AC-30, AC-54, AC-55, AC-56 — store side]** → AC-30, AC-56 → `server/src/modules/evals/mappers.test.ts` (stale `running` > 16 min → presented `failed/interrupted` and the input row is unchanged; ≤ 16 min stays `running`; a latest `skipped/case_cap` result maps to case status `skipped`, not never-run); AC-9, AC-54, AC-55 → `evals.it.test.ts` (T8).
+- [x] **T5 eval repository + mappers [AC-9, AC-30, AC-54, AC-55, AC-56 — store side]** → AC-30, AC-56 → `server/src/modules/evals/mappers.test.ts` (stale `running` > 16 min → presented `failed/interrupted` and the input row is unchanged; ≤ 16 min stays `running`; a latest `skipped/case_cap` result maps to case status `skipped`, not never-run); AC-9, AC-54, AC-55 → `evals.it.test.ts` (T8).
   - **AC-IDs:** AC-9, AC-30, AC-54, AC-55, AC-56
   - **Action:**
     - `repository.ts` exports an `EvalStore` interface plus `EvalRepository(db)` implementing it. Cases:
@@ -348,7 +362,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
     - on agent delete, runs and their results go through the T1 FK cascades (`eval_runs.agent_id` → `eval_run_results.run_id`); no app-side cleanup (AC-54).
   - **Acceptance:** `cd server && pnpm typecheck && pnpm exec vitest run src/modules/evals/mappers.test.ts` green.
 
-- [ ] **T10 client data layer + shared eval UI + i18n [AC-36 UI, AC-38, AC-39, AC-48]** → `client/src/components/eval/eval.utils.test.ts`, `client/src/components/eval/MetricCards.test.tsx`.
+- [x] **T10 client data layer + shared eval UI + i18n [AC-36 UI, AC-38, AC-39, AC-48]** → `client/src/components/eval/eval.utils.test.ts`, `client/src/components/eval/MetricCards.test.tsx`.
   - **AC-IDs:** AC-36 (UI n/a), AC-38, AC-39, AC-48
   - **Action:**
     - `client/src/lib/hooks/evals.ts`, exported from `hooks/index.ts`:
@@ -391,7 +405,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
 
 ### Phase 3 — Services + UI features (Wave 3, parallel)
 
-- [ ] **T6 case service [AC-2, AC-3, AC-4, AC-5, AC-6, AC-7, AC-8, AC-9, AC-11, AC-12, AC-13, AC-14, AC-15, AC-16, AC-49, AC-54]** → `server/test/eval-case-service.test.ts`.
+- [x] **T6 case service [AC-2, AC-3, AC-4, AC-5, AC-6, AC-7, AC-8, AC-9, AC-11, AC-12, AC-13, AC-14, AC-15, AC-16, AC-49, AC-54]** → `server/test/eval-case-service.test.ts`.
   - **AC-IDs:** AC-2..AC-9, AC-11..AC-16, AC-49, AC-54
   - **Action:** `EvalCaseService(container, store: EvalStore = new EvalRepository(container.db))`.
     - **`preview(ws, findingId)`, read-only:**
@@ -432,7 +446,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
     - `test_foreign_workspace_404`;
     - `test_case_of_deleted_agent_404` (AC-54): the store still holds the case but the agent is gone → `get`/`update`/`delete` return 404 `case_not_found`, and `list` returns 404 `agent_not_found`.
 
-- [ ] **T7 run service + executor [AC-17, AC-18, AC-19, AC-20, AC-21, AC-22, AC-24, AC-25, AC-26, AC-27, AC-28, AC-29, AC-30, AC-31, AC-32, AC-49, AC-55, AC-56]** → `server/test/eval-run-executor.test.ts`, `server/test/eval-run-snapshot.test.ts`.
+- [x] **T7 run service + executor [AC-17, AC-18, AC-19, AC-20, AC-21, AC-22, AC-24, AC-25, AC-26, AC-27, AC-28, AC-29, AC-30, AC-31, AC-32, AC-49, AC-55, AC-56]** → `server/test/eval-run-executor.test.ts`, `server/test/eval-run-snapshot.test.ts`.
   - **AC-IDs:** AC-17..AC-32, AC-49, AC-55, AC-56
   - **Action:**
     - **`EvalRunService.start(ws, agentId)`.** The pre-check order is fixed, and **no model call and no run row** may happen on any refusal:
@@ -501,7 +515,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
     - `test_time_cap_skipped_rows_persisted` (AC-27, AC-55): cases skipped by a cap are persisted as `skipped/time_cap` rows.
     - `eval-run-snapshot.test.ts` › `run uses the case snapshot taken at start` (AC-22): the fake LLM's first call mutates the in-memory store (case range edited, another case deleted, a new case confirmed), and the run still scores with the original range and set.
 
-- [ ] **T11 FindingCard "Turn into eval case" + preview modal [AC-1, AC-2, AC-4, AC-10]** → `FindingCard.test.tsx` (extended), `EvalCasePreviewModal.test.tsx`.
+- [x] **T11 FindingCard "Turn into eval case" + preview modal [AC-1, AC-2, AC-4, AC-10]** → `FindingCard.test.tsx` (extended), `EvalCasePreviewModal.test.tsx`.
   - **AC-IDs:** AC-1, AC-2, AC-4 (label), AC-10
   - **Action:**
     - In the action row, after Dismiss, add a **Turn into eval case** button (`kind="ghost" size="sm"`).
@@ -528,7 +542,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
       - the dismissed finding shows "Save as draft";
     - live: on a PR page, accept a finding → Turn into eval case → Save → reload → "Eval case created" persists.
 
-- [ ] **T12 AgentEditor Evals tab [AC-13, AC-14, AC-15, AC-16, AC-19, AC-37, AC-38, AC-39, AC-56]** → `client/src/app/agents/[id]/_components/AgentEditor/_components/EvalsTab/EvalsTab.test.tsx`.
+- [x] **T12 AgentEditor Evals tab [AC-13, AC-14, AC-15, AC-16, AC-19, AC-37, AC-38, AC-39, AC-56]** → `client/src/app/agents/[id]/_components/AgentEditor/_components/EvalsTab/EvalsTab.test.tsx`.
   - **AC-IDs:** AC-13, AC-14, AC-15, AC-16, AC-19, AC-37, AC-38, AC-39, AC-56 (UI)
   - **Action:**
     - Register the tab:
@@ -565,7 +579,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
       - metric cards show n/a and the delta rules;
     - live: `/agents/<id>?tab=evals` loads (no 500), Run all evals → polling → metrics appear.
 
-- [ ] **T13 Eval Dashboard + run detail + Compare + nav [AC-39, AC-40, AC-41, AC-42, AC-43, AC-44, AC-45, AC-46, AC-47]** → `client/src/app/eval/_components/**/*.test.tsx`, `prompt-diff.test.ts`, `client/src/vendor/ui/nav.test.ts`.
+- [x] **T13 Eval Dashboard + run detail + Compare + nav [AC-39, AC-40, AC-41, AC-42, AC-43, AC-44, AC-45, AC-46, AC-47]** → `client/src/app/eval/_components/**/*.test.tsx`, `prompt-diff.test.ts`, `client/src/vendor/ui/nav.test.ts`.
   - **AC-IDs:** AC-39..AC-47
   - **Action:**
     - **Nav:** add `{key:"eval", label:"Eval Dashboard", icon:<existing IconName>, href:"/eval"}` to SKILLS LAB in `nav.ts`, after Skills so the Agents and Skills order is unchanged (A7). `activeKeyFor` already maps `/eval`.
@@ -607,7 +621,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
 
 ### Phase 4 — Routes (Wave 4)
 
-- [ ] **T8 routes + registration + integration tests [AC-3, AC-4, AC-5, AC-9, AC-11, AC-14, AC-16, AC-19, AC-28, AC-30, AC-31, AC-49, AC-50, AC-54, AC-55, AC-56]** → `server/test/evals.it.test.ts`, `server/test/eval-migrations.it.test.ts`.
+- [x] **T8 routes + registration + integration tests [AC-3, AC-4, AC-5, AC-9, AC-11, AC-14, AC-16, AC-19, AC-28, AC-30, AC-31, AC-49, AC-50, AC-54, AC-55, AC-56]** → `server/test/evals.it.test.ts`, `server/test/eval-migrations.it.test.ts`.
   - **AC-IDs:** AC-3, AC-4, AC-5, AC-9, AC-11, AC-14, AC-16, AC-19, AC-28, AC-30, AC-31, AC-49, AC-50, AC-54, AC-55, AC-56
   - **Action:**
     - Write `server/src/modules/evals/routes.ts` with each route declaring `params`/`body`/`querystring`/`response` from the shared contracts. Handlers: `getContext` → one service call.
@@ -654,7 +668,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
 
 ### Phase 5 — Gate (Wave 5)
 
-- [ ] **T9 `verify:l06` [AC-51]** → AC-51 → `cd server && pnpm verify:l06`.
+- [x] **T9 `verify:l06` [AC-51]** → AC-51 → `cd server && pnpm verify:l06`.
   - **AC-IDs:** AC-51
   - **Action:** add this script to `server/package.json`:
     `"verify:l06": "tsc --noEmit -p tsconfig.json && vitest run src/modules/evals/scoring.test.ts test/eval-run-snapshot.test.ts test/eval-contracts-parity.test.ts test/eval-migrations.it.test.ts"`
@@ -677,7 +691,7 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
 
 ### Phase 6 — Final verification (Wave 6)
 
-- [ ] **T14 final verification + manual delivery [AC-52, AC-53, all]** → the command list below, plus the manual checks.
+- [x] **T14 final verification + manual delivery [AC-52, AC-53, all]** → the command list below, plus the manual checks.
   - **AC-IDs:** AC-52, AC-53 (manual), regression gate for all
   - **Action:** run in order and report the output:
     1. `cd server && pnpm verify:l06`
@@ -699,6 +713,441 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
   - **Depends-on:** T9, T11, T12, T13 · **Risk:** low
   - **Acceptance:** every command is green, the live checks pass, and the user confirms AC-52 and AC-53.
 
+
+### Phase 7 — Amendment 2 (AC-57..AC-78, D-8..D-14)
+
+Builds on the shipped T1–T14 code, extending it rather than re-planning: `server/src/modules/evals/*`, `client/src/components/eval/*`, `client/src/app/eval/*`, `contracts/eval-suite.ts`.
+
+```mermaid
+flowchart LR
+  subgraph W7[Wave 7]
+    T15[T15 schema 0015 ⛳checkpoint]
+    T16[T16 contracts + skill_eval feature model]
+    T17[T17 pure domain + executeCase]
+  end
+  subgraph W8[Wave 8]
+    T18[T18 repository + mappers]
+    T22[T22 client data + Case Editor + dry-run UI kit]
+  end
+  subgraph W9[Wave 9]
+    T19[T19 run side: single-case + skill arms]
+    T20[T20 case side: manual cases + dry-run]
+    T23[T23 agent UI: preview Run case, per-case Run, New case]
+    T24[T24 skill Evals tab + dashboard Skills + single-case label]
+  end
+  T15-->T18
+  T16-->T18 & T22
+  T17-->T19 & T20
+  T18-->T19 & T20
+  T22-->T23 & T24
+  T19-->T21[T21 routes + it tests]
+  T20-->T21
+  T21-->T25[T25 verify:l06 ext + final verification]
+  T23 & T24-->T25
+```
+The new waves:
+- **W7:** {T15, T16, T17};
+- **W8:** {T18, T22};
+- **W9:** {T19, T20, T23, T24};
+- **W10:** T21;
+- **W11:** T25.
+
+The client tasks T23 and T24 build against the contracts with mocked hooks, and their live checks run after T21.
+
+| Task | Wave | Depends-on | ACs | Proving test(s) |
+|---|---|---|---|---|
+| T15 schema + migration 0015 | 7 | none (T1 done) | 62, 67, 71, 73, 76 (DB side) | `eval-migrations.it.test.ts` (extended) |
+| T16 contracts + `skill_eval` | 7 | none | 50, 72 (setting) | `eval-contracts-parity.test.ts` (extended) |
+| T17 pure domain + `executeCase` | 7 | none | 23, 57, 66, 69, 72, 73 | `snapshot.test.ts`, `scoring.test.ts`, `execute-case.test.ts` |
+| T18 repository + mappers | 8 | T15, T16 | 13, 46, 62, 64, 76, 77 | `mappers.test.ts` (extended) |
+| T22 client data + shared Case Editor / dry-run kit | 8 | T16 | 48, 60, 64 (utils), 65, 66 (UI), 78 | `CaseEditorModal.test.tsx`, `DryRunResult.test.tsx`, `eval.utils.test.ts` |
+| T19 run side | 9 | T17, T18 | 62, 63, 64, 71, 72, 73, 75 | `eval-run-executor.test.ts` (extended), `eval-skill-run.test.ts` |
+| T20 case side | 9 | T17, T18 | 57, 58, 59, 66, 67, 68, 69, 76 | `eval-case-service.test.ts` (extended), `eval-dry-run.test.ts` |
+| T23 agent UI | 9 | T22 | 57, 60, 62, 63, 64, 65, 78 | `EvalCasePreviewModal.test.tsx`, `EvalsTab.test.tsx` (extended) |
+| T24 skill tab + dashboard | 9 | T22 | 62 (label), 64, 70, 74, 77, 78 | `SkillEvalsTab.test.tsx`, `SkillCompareModal.test.tsx`, `EvalDashboard.test.tsx`, `AgentEvalView.test.tsx` |
+| T21 routes + it tests | 10 | T19, T20 | 57–63, 67, 68, 71, 72, 75, 76, 77 | `evals-a2.it.test.ts` + live curl (AC-61) |
+| T25 verify:l06 ext + final | 11 | T21, T23, T24 | 51 (ext), all | `pnpm verify:l06` + full gates + live checks |
+
+- [ ] **T15 schema + migration 0015 [AC-62, AC-67, AC-71, AC-73, AC-76]** → `server/test/eval-migrations.it.test.ts` › *amendment-2 columns exist*, `evals-a2.it.test.ts` › `test_skill_delete_cascades_runs_cases_404`.
+  - **AC-IDs:** AC-62, AC-67, AC-71, AC-73, AC-76 (DB side)
+  - **Action:** edit `server/src/db/schema/eval.ts` additively. Every new NOT NULL column has a default that is correct for existing rows.
+    - `evalCases`: `origin` text enum `finding|manual`, NOT NULL, default `'finding'`. The `owner_kind` `skill` value already exists.
+    - `evalRuns`:
+      - `ownerKind` text enum `agent|skill`, NOT NULL, default `'agent'`;
+      - `skillId` uuid FK `skills.id` ON DELETE CASCADE, nullable (AC-76);
+      - `scope` text enum `all|single_case`, NOT NULL, default `'all'` (AC-62);
+      - `skillConfig` jsonb (AC-72), `controlMetrics` jsonb, `deltaMetrics` jsonb, `armStats` jsonb (`{control:{passed,total,tokens_in,tokens_out,cost_usd}, treatment:{…}}`, AC-73);
+      - index `(skill_id, ran_at)`.
+    - `evalRunResults`: `arm` text enum `agent|control|treatment`, NOT NULL, default `'agent'` (AC-71).
+    - Run `cd server && pnpm db:generate` → exactly one `0015_*.sql` + meta. A rename prompt means **stop**.
+    - **⛳ CHECKPOINT:** report `git diff server/src/db/schema/eval.ts` + the full `0015_*.sql` to the main session; `pnpm db:migrate` runs only after the user approves.
+  - **Module/Type:** server / backend (infra) · **Skills:** drizzle-orm-patterns, postgresql-table-design, onion-architecture
+  - **Owned paths:**
+    - `server/src/db/schema/eval.ts`
+    - `server/src/db/migrations/0015_*.sql`, `server/src/db/migrations/meta/*` (generated only)
+    - `server/test/eval-migrations.it.test.ts`
+  - **Depends-on:** none · **Risk:** high (migration; DB possibly shared with the main checkout)
+  - **Known gotchas:**
+    - no `DROP`/`RENAME` anywhere;
+    - the `agent_id` FK cascade (T1) stays; skill runs have `agent_id` null;
+    - FK columns need explicit indexes.
+  - **Acceptance:**
+    - `cd server && pnpm typecheck` green;
+    - the SQL is only `ADD COLUMN` / `CREATE INDEX` / `ADD CONSTRAINT`;
+    - after approval, `pnpm db:migrate` exits 0;
+    - `pnpm exec vitest run test/eval-migrations.it.test.ts` is green with Docker, skipped without it. It asserts `eval_runs.scope`, `eval_runs.skill_id`, `eval_run_results.arm` and `eval_cases.origin` exist.
+
+- [ ] **T16 contracts + `skill_eval` feature model [AC-50, AC-72]** → `server/test/eval-contracts-parity.test.ts` (extended).
+  - **AC-IDs:** AC-50 (parity for every new shape), AC-72 (setting)
+  - **Action:**
+    1. In **both** `contracts/eval-suite.ts` copies, byte-identical:
+       - enums `EvalCaseOrigin` (`finding|manual`), `EvalRunScope` (`all|single_case`), `EvalArm` (`agent|control|treatment`);
+       - `EvalManualMeta` (B3);
+       - `EvalCaseRecord` gains `origin`, and `input_meta` becomes `z.union([EvalPrMeta, EvalManualMeta]).nullable()`;
+       - `EvalArmStats {metrics, passed, total, tokens_in, tokens_out, cost_usd|null}`;
+       - `EvalSkillConfigSnapshot {baseline_prompt_hash, baseline_prompt, provider, model, skill:{name, version, content_hash, body}}`;
+       - `EvalSuiteRun` gains `owner_kind`, `skill_id|null`, `skill_name|null`, `scope`, `skill_config|null` and `arms: {control: EvalArmStats, treatment: EvalArmStats, delta: EvalMetricsDelta}|null`. Add `EvalMetricsDelta {recall|null, precision|null, citation_accuracy|null}` in points. `agent_id` and `agent_config` become nullable for skill runs;
+       - `EvalCaseResult` gains `arm`;
+       - `StartEvalRunBody {case_id?: z.string().uuid()}`;
+       - `ManualEvalCaseBody {name, input_diff: z.string().min(1).max(200_000), expectation, start_line, end_line, severity?, category?, notes?, pr_title?, pr_description?}`. The 200k cap only bounds the payload; the 60k rule is `fragment_too_large` in the service (AC-66);
+       - `FindingDryRunBody {name?, start_line?, end_line?}`;
+       - `EvalDryRunResult {outcome, passed, expected, got, findings:{finding, classification}[], dropped:{finding, reason}[], tokens_in, tokens_out, cost_usd|null, duration_ms, model, calls: z.literal(1)}`;
+       - `UpdateEvalCaseBody` gains `input_diff?` (manual cases only, enforced by the service; ignored for finding-derived cases, AC-68);
+       - `EvalSkillSummary {skill_id, name, cases_total, confirmed_total, runs_total, latest_run|null}` + `EvalSkillSummaryList`.
+    2. In **both** `contracts/platform.ts` copies: add `'skill_eval'` to `FeatureModelId`, plus a `FEATURE_MODELS` entry `{id:'skill_eval', label:'Skill evals · baseline', description:'Baseline reviewer for skill evals (control vs treatment).', defaultProvider:'openrouter', defaultModel:'deepseek/deepseek-v4-flash'}` (D-10). Mirror the entry in `client/src/lib/feature-models.ts`.
+    3. Parity test:
+       - the existing block-by-block comparison automatically covers every `eval-suite.ts` export;
+       - add `FeatureModelId` and `FEATURE_MODELS` blocks of `platform.ts`;
+       - add an assertion that `client/src/lib/feature-models.ts` contains `id: "skill_eval"` with the same default model;
+       - update the old case *UpdateEvalCaseBody strips input_diff* → it now **keeps** `input_diff` and still strips `source_finding_id`/`owner_id`;
+       - new parse cases: `StartEvalRunBody` accepts `{}` and `{case_id}`; `EvalCaseRecord` accepts `input_meta: null`.
+  - **Module/Type:** server+client / core · **Skills:** zod, typescript-expert
+  - **Owned paths:**
+    - `server/src/vendor/shared/contracts/{eval-suite.ts,platform.ts}`, `client/src/vendor/shared/contracts/{eval-suite.ts,platform.ts}`
+    - `client/src/lib/feature-models.ts`
+    - `server/test/eval-contracts-parity.test.ts`
+  - **Depends-on:** none · **Risk:** medium (**explicit callout:** edits the existing `platform.ts` contract additively; `EvalSuiteRun.agent_id`/`agent_config` become nullable, so client readers must narrow)
+  - **Known gotchas:**
+    - curly-quote swaps in `platform.ts` (server/INSIGHTS, TS1127): check `git diff`;
+    - `FeatureModelId` is used as a `z.record` key: verify `settings-models.it.test.ts` and the Settings Models page still pass;
+    - the client copy has `Provider` without `openrouter`, so compare the server `platform.ts` blocks only by name, and expect `FEATURE_MODELS` to differ only where it already differs;
+    - client fixtures typed `EvalSuiteRun` may need the new fields: T22 fixes `eval.fixtures.ts`.
+  - **Acceptance:**
+    - `cmp` of the two `eval-suite.ts` copies succeeds;
+    - `cd server && pnpm typecheck && pnpm exec vitest run test/eval-contracts-parity.test.ts test/shared-contracts-sync.test.ts` green;
+    - `cd client && pnpm typecheck` — only errors in files owned by T22/T23/T24 are allowed, and those tasks fix them. Report them.
+
+- [ ] **T17 pure domain + `executeCase`, test-first [AC-23, AC-57, AC-66, AC-69, AC-72, AC-73]** → `server/src/modules/evals/{scoring,snapshot,execute-case}.test.ts`.
+  - **AC-IDs:** AC-23 (single-case `dataset_version`), AC-57 (one-call execution core), AC-66, AC-69, AC-72, AC-73
+  - **Action, tests first:**
+    - **`scoring.ts`:** `deltaMetrics(treatment, control)` → points per ratio, `null` when either side is n/a.
+      Table tests: `test_delta_treatment_minus_control`, `test_delta_null_when_either_na`, `test_delta_zero_when_equal`. `scoreRun`/`scoreCase` are unchanged.
+    - **`snapshot.ts`:**
+      - `parseManualDiff(text)` → `{diff, file}`, or throws a typed `'invalid_diff'` (not exactly one file, or no hunk with new-side lines: two-file, deletion-only, garbage) or `'fragment_too_large'` (> 60,000 chars, never truncated). Takes an injected `parse` function so the domain does not import the adapter; T20 passes `parseUnifiedDiff`;
+      - `BASELINE_SYSTEM_PROMPT` (built-in constant generic review prompt);
+      - `buildSkillConfigSnapshot(skill, featureModel)` → `EvalSkillConfigSnapshot` (baseline hash + text, provider, model, skill name/version/content hash/body).
+      - Tests: `test_parse_manual_diff_rejects_two_files_deletion_only_garbage`, `test_parse_manual_diff_60001_too_large`, `test_dataset_version_single_case_equals_one_element_set` (AC-23 for AC-62), `test_skill_snapshot_fields`.
+    - **New `case-input.ts`** (pure): `buildCaseInput(caseRow)` → `{task, prDescription?}`, mapping the stored diff and meta to engine input parts.
+      - PR meta → `taskLine` (D-7), as today;
+      - manual meta → neutral framing (B3), never a PR number or author;
+      - no name, notes, expectation or id are ever included (AC-20).
+      - Tests: `test_manual_no_meta_neutral_task_no_description` (AC-69), `test_manual_title_only_no_number_author`, `test_pr_meta_uses_task_line`.
+    - **New `execute-case.ts`:** `executeCase({systemPrompt, model, strategy, skills?, diff, task, prDescription?, sessionId}, llm, timeoutMs)` → `{status:'executed'|'error', reason, kept, dropped, tokensIn, tokensOut, costUsd, durationMs}`. Lift the existing `withTimeout` + `reviewPullRequest` + `errorReason` code out of `run-executor.ts` unchanged.
+      - Tests with a scripted fake LLM: `test_execute_case_one_call`, `test_execute_case_timeout_reason`, `test_execute_case_model_error_reason`.
+  - **Module/Type:** server / backend (domain) · **Skills:** typescript-expert, onion-architecture
+  - **Owned paths:** `server/src/modules/evals/{scoring.ts,scoring.test.ts,snapshot.ts,snapshot.test.ts,case-input.ts,case-input.test.ts,execute-case.ts,execute-case.test.ts}`
+  - **Depends-on:** none · **Risk:** medium
+  - **Known gotchas:**
+    - `run-executor.ts` belongs to T19, so do **not** edit it here. T19 switches it to `executeCase`;
+    - keep `scoreRun.length === 2` (the existing zero-LLM test).
+  - **Acceptance:** `cd server && pnpm typecheck && pnpm exec vitest run src/modules/evals/scoring.test.ts src/modules/evals/snapshot.test.ts src/modules/evals/case-input.test.ts src/modules/evals/execute-case.test.ts` green.
+
+- [ ] **T18 repository + mappers [AC-13, AC-46, AC-62, AC-64, AC-76, AC-77]** → `server/src/modules/evals/mappers.test.ts` (extended); store behaviour → `evals-a2.it.test.ts` (T21).
+  - **AC-IDs:** AC-13, AC-46, AC-62, AC-64, AC-76, AC-77
+  - **Action:**
+    - **Generalise the owner.** Introduce `Owner = {kind:'agent'|'skill', id}`. `listCases`, `countConfirmed`, `confirmedCasesForRun`, `activeRun`, `insertRunIfIdle` and `listRuns` take `Owner` and filter by `owner_kind` (and by `agent_id` or `skill_id` for runs). Keep thin agent wrappers if that keeps T8's tests unchanged.
+    - **`getCase`** joins the agent **or** skill by `owner_kind` and returns `undefined` when the owner is gone (AC-76, B2). Add `getConfirmedCaseOfOwner(ws, owner, caseId)` for per-case Run.
+    - **`insertManualCase(values)`**: `origin 'manual'`, `status 'confirmed'`, `source_finding_id null` (AC-67).
+    - **`updateCase`** accepts `inputDiff`, `file` and `inputMeta` (the service gates on origin).
+    - **`listCases`**: the latest result per case comes from the latest run of **any scope** (AC-13 changed). For skill owners it uses the `treatment` arm row (B1).
+    - **`agentSummaries`**: `latest_run` = the latest **`scope='all'`** run (AC-46, AC-64). `recentRuns` returns `owner_kind='agent'` runs only (B6).
+    - **`skillSummaries(ws)`** (AC-77): skills with cases, plus counts and the latest full skill run.
+    - **`getRun`** joins the skill name for skill runs, and `insertResult` accepts `arm`.
+    - **`mappers.ts`**:
+      - `toSuiteRun` emits `owner_kind`, `scope`, `skill_id/name`, `skill_config`, and `arms` (from `controlMetrics`/`deltaMetrics`/`armStats` plus the treatment headline columns, B8);
+      - `toCaseResult` emits `arm`;
+      - `toCaseRecord` emits `origin` and the meta union;
+      - new `toSkillSummary`.
+  - **Module/Type:** server / backend (infra) · **Skills:** drizzle-orm-patterns, onion-architecture
+  - **Owned paths:** `server/src/modules/evals/{repository.ts,mappers.ts,mappers.test.ts}`
+  - **Depends-on:** T15, T16 · **Risk:** medium (touches the shipped T5 code; the existing tests must stay green)
+  - **Known gotchas:**
+    - `insertRunIfIdle` keeps its transaction semantics (commit `8f16b73`) for both owner kinds;
+    - workspace scoping on every query;
+    - the `EvalStore` interface changes, so the in-memory stores in the existing tests (owned by T19/T20) must follow. Keep method names stable and add parameters with defaults where possible.
+  - **Acceptance:**
+    - `cd server && pnpm typecheck && pnpm exec vitest run src/modules/evals/mappers.test.ts` green. New tests:
+      - `test_skill_run_maps_arms_and_delta`;
+      - `test_single_case_scope_mapped`;
+      - `test_manual_case_origin_and_null_meta`;
+    - the existing T5/T8 tests are still green once T19/T20/T21 land (checked in T25).
+
+- [ ] **T22 client data layer + shared Case Editor + dry-run kit + i18n [AC-48, AC-60, AC-64, AC-65, AC-66, AC-78]** → `client/src/components/eval/{CaseEditorModal,DryRunResult,CallCountHint}.test.tsx`, `eval.utils.test.ts` (extended).
+  - **AC-IDs:** AC-48, AC-60, AC-64 (utils), AC-65, AC-66 (UI), AC-78 (hint + cost components)
+  - **Action:**
+    - **Hooks** in `lib/hooks/evals.ts`:
+      - dry-run mutations: `useFindingDryRun(findingId)`, `useAgentDryRun(agentId)`, `useSkillDryRun(skillId)`. They never invalidate anything, because a dry-run persists nothing;
+      - `useCreateManualCase(owner)`;
+      - `useStartEvalRun(agentId)` accepts `{case_id?}`;
+      - `useSkillEvalCases`, `useStartSkillRun`, `useSkillEvalRuns`, `useEvalSkills`;
+      - polling is the same as the agent runs.
+    - **Utils** in `eval.utils.ts`:
+      - `fullSuiteRuns(runs)` (scope `all`);
+      - `previousComparable` and the latest headline run consider full-suite runs only (AC-64);
+      - `callCount(action, n)` → N / 1 / 2N / 1 (AC-78);
+      - `isOutdated(lastRunInputs, currentInputs)` for the "outdated — inputs changed" marker (AC-60).
+    - **Components** in `components/eval/`:
+      - `CaseEditorModal` (AC-65, AC-60): required fields name, pasted diff, expectation, start_line, end_line; optional fields severity, category, notes, PR title, PR description; the file is derived from the diff client-side, read-only and display-only (the server re-derives it). Buttons in order **Cancel · Run case · Save**; during a dry-run Run case and Save are `disabled`+`aria-busy`; after an edit the result shows "outdated — inputs changed"; server 422 codes are mapped to messages (`invalid_diff`, `fragment_too_large`, `invalid_range`). It takes `owner` and `onDryRun`/`onSave` props, so agent and skill tabs reuse it;
+      - `DryRunResult` (AC-57 view): pass/fail, expected N / got M, kept findings with classification, dropped findings with reasons, tokens, cost ("—" for null), duration;
+      - `CallCountHint` ("{n} model calls").
+    - **Move** `prompt-diff.ts` + its test from `app/eval/_components/` to `components/eval/` (second consumer: the skill body diff) and update the `CompareModal.tsx` import.
+    - Fix `eval.fixtures.ts` for the T16 shape changes.
+    - **i18n:** add **all** new keys for T23/T24 to `eval.json` (`caseEditor.*` reuse plus `dryRun.*`, `skillEvals.*`, `runCase`, `callCount`, `singleCase`, `outdated`).
+  - **Module/Type:** client / ui · **Skills:** frontend-architecture, react-best-practices, next-best-practices, react-testing-library, security
+  - **Owned paths:**
+    - `client/src/lib/hooks/evals.ts`
+    - `client/src/components/eval/**`
+    - `client/messages/en/eval.json`
+    - `client/src/app/eval/_components/{prompt-diff.ts,prompt-diff.test.ts,CompareModal.tsx}` (move + import only)
+  - **Depends-on:** T16 · **Risk:** medium
+  - **Known gotchas:**
+    - `import type` only;
+    - the pasted diff and model output render as text (`<pre>`), never Markdown/HTML;
+    - client-side file derivation is display-only;
+    - a missing i18n key renders raw.
+  - **Acceptance:**
+    - `cd client && pnpm typecheck && pnpm exec vitest run CaseEditorModal DryRunResult CallCountHint eval.utils prompt-diff CompareModal` green. Named tests:
+      - `test_editor_fields_and_file_from_diff`;
+      - `test_buttons_order_cancel_runcase_save`;
+      - `test_pending_disables_runcase_and_save`;
+      - `test_outdated_after_edit`;
+      - `test_invalid_diff_message`;
+      - `test_dry_run_result_fields_cost_dash`;
+      - `test_full_suite_only_baseline` (a newer single-case run leaves the headline and delta on the previous full run);
+      - `test_call_count_hint_values`.
+
+- [ ] **T19 run side: per-case Run + skill runs (control vs treatment) [AC-62, AC-63, AC-64, AC-71, AC-72, AC-73, AC-75]** → `server/test/eval-run-executor.test.ts` (extended), `server/test/eval-skill-run.test.ts`.
+  - **AC-IDs:** AC-62, AC-63, AC-64, AC-71, AC-72, AC-73, AC-75
+  - **Action:**
+    - **`EvalRunService.start(ws, agentId, {case_id?})`.** Pre-checks run in this order:
+      1. `agent_not_found`;
+      2. if `case_id` is set: `getConfirmedCaseOfOwner` → not found or not this agent's → 404 `case_not_found`; draft → 422 `case_not_confirmed`;
+      3. 409 `eval_run_in_progress`;
+      4. `no_confirmed_cases`;
+      5. `provider_not_configured`.
+      The snapshot is `[that case]` with `scope 'single_case'`, or the full set with `scope 'all'`. `datasetVersion` covers the snapshot cases (AC-62).
+    - **`EvalRunService.startSkill(ws, skillId)`.** Pre-checks:
+      1. `container.skillsRepo.getById` → 404 `skill_not_found`;
+      2. 409;
+      3. `no_confirmed_cases`;
+      4. resolve `skill_eval` with `resolveFeatureModel(container, ws, 'skill_eval')` and `container.llm(provider)`. A `ConfigError` → 422 `provider_not_configured`.
+      Then `buildSkillConfigSnapshot`, and `insertRunIfIdle({ownerKind:'skill', skillId, scope:'all', skillConfig, model})`.
+    - **`RunExecutor`** is generalised to `arms: {arm, systemPrompt, model, strategy, skillPrompts}[]`.
+      - An agent run has one arm, `agent`. A skill run has `control` (baseline, no skills) and `treatment` (baseline + `formatSkillForPrompt(skill)` only), with strategy `single-pass`.
+      - Per case, the arms run sequentially. Each arm calls `executeCase` (T17) with `buildCaseInput` (T17), then `scoreCase`, then `insertResult({arm, …})` immediately (AC-55).
+      - The caps are checked before **every** call, and the US$2.00 total covers both arms (AC-75).
+      - Over-cap and cap-skipped cases are written as `skipped` rows for each arm.
+      - At the end, `scoreRun` runs per arm. Agent runs finish as today. Skill runs write the treatment arm into the headline columns, plus `controlMetrics`, `deltaMetrics = deltaMetrics(t, c)` and `armStats` (AC-73).
+      - The `all_errored` rule uses the executed arm-case pairs.
+      - The log has `agent_calls` = the number of calls made (= 2 × executed for skill runs, AC-75).
+    - `listSkillRuns`, `skillSummaries` read API.
+  - **Module/Type:** server / backend (application) · **Skills:** onion-architecture, typescript-expert, security
+  - **Owned paths:** `server/src/modules/evals/{run-service.ts,run-executor.ts}`, `server/test/eval-run-executor.test.ts`, `server/test/eval-run-snapshot.test.ts`, `server/test/eval-skill-run.test.ts`
+  - **Depends-on:** T17, T18 · **Risk:** high (generalising shipped executor)
+  - **Known gotchas:**
+    - all existing executor tests must stay green and unchanged in meaning (agent run = 1 arm, call count = cases);
+    - the `skill_eval` model is resolved once per run (D-10);
+    - `resolveFeatureModel` lives in `settings/feature-models.js`; the brief module imports it the same way;
+    - the control messages must contain no `## Skills` section.
+  - **Acceptance:** `cd server && pnpm typecheck && pnpm exec vitest run test/eval-run-executor.test.ts test/eval-run-snapshot.test.ts test/eval-skill-run.test.ts` green. Named tests:
+    - `test_single_case_run_scope_and_dataset_version` (AC-62);
+    - `test_single_case_draft_422_case_not_confirmed` and `test_single_case_foreign_case_404` (incl. a skill case id) and `test_single_case_409_while_running` (AC-63);
+    - `test_skill_run_two_calls_per_case_control_has_no_skill` (AC-71: treatment messages contain exactly this skill body);
+    - `test_skill_run_snapshot_fields_and_feature_model` (AC-72: changing the `skill_eval` choice changes `model`);
+    - `test_skill_run_arms_metrics_and_delta` (AC-73);
+    - `test_skill_run_cost_cap_covers_both_arms`, `test_skill_run_log_agent_calls_2x`, `test_skill_run_409_and_no_confirmed_422` (AC-75).
+
+- [ ] **T20 case side: manual cases + dry-run [AC-57, AC-58, AC-59, AC-66, AC-67, AC-68, AC-69, AC-76]** → `server/test/eval-case-service.test.ts` (extended), `server/test/eval-dry-run.test.ts`.
+  - **AC-IDs:** AC-57, AC-58, AC-59, AC-66, AC-67, AC-68, AC-69, AC-76
+  - **Action:**
+    - **`EvalCaseService.createManual(ws, owner, body)`:**
+      1. owner guard → `agent_not_found` / `skill_not_found`;
+      2. `parseManualDiff(body.input_diff, parseUnifiedDiff)` → 422 `invalid_diff` | `fragment_too_large`;
+      3. `rangeInFragment` → 422 `invalid_range`;
+      4. `insertManualCase` with `input_meta = {title, description}` or `null` (AC-67).
+    - **`list(ws, owner)`** and **`get`** follow B2: a skill-owned case of a deleted skill → 404 `case_not_found`.
+    - **`update`**: a manual case accepts `input_diff`, which is re-parsed, the file re-derived, the range re-validated, and `updatedAt` bumped. For a finding-derived case `input_diff` is ignored (AC-68).
+    - **New `dry-run-service.ts`** `EvalDryRunService`:
+      - **`dryRunFinding(ws, findingId, body)`** reuses the preview validation path (`finding_undecided` / `finding_has_no_agent` / `diff_unavailable` / `fragment_too_large` / `invalid_range`). Its owner is the producing agent;
+      - **`dryRunAgent(ws, agentId, manualBody)`** and **`dryRunSkill(ws, skillId, manualBody)`**: for a skill the treatment arm only (D-12), with the baseline from `skill_eval`;
+      - **Common:** all validation runs **before** `container.llm(...)` (`provider_not_configured`). Then exactly **one** `executeCase` (with the AC-20 inputs via `buildCaseInput` on the unsaved values), then `scoreCase`. It returns `EvalDryRunResult`;
+      - **Errors:** an error reason `timeout` → `AppError('eval_timeout', …, 504)`; any other error → `AppError('llm_failed', …, 502)`, with no provider payload in the message;
+      - **Never** calls any store write method (AC-58).
+  - **Module/Type:** server / backend (application) · **Skills:** onion-architecture, security, zod
+  - **Owned paths:** `server/src/modules/evals/{case-service.ts,dry-run-service.ts}`, `server/test/eval-case-service.test.ts`, `server/test/eval-dry-run.test.ts`
+  - **Depends-on:** T17, T18 · **Risk:** medium
+  - **Known gotchas:**
+    - the dry-run uses the **same** in-memory store spy as the tests; assert zero calls to `insert*`/`update*`/`delete*`/`finishRun`;
+    - the finding preview path must stay unchanged (T6 tests green);
+    - mass assignment: `owner`, `origin`, `status` and `source_finding_id` never come from the body.
+  - **Acceptance:** `cd server && pnpm typecheck && pnpm exec vitest run test/eval-case-service.test.ts test/eval-dry-run.test.ts` green. Named tests:
+    - `test_dry_run_one_call_result_fields` (AC-57, agent + finding);
+    - `test_skill_dry_run_treatment_only_one_call` (AC-57, D-12);
+    - `test_dry_run_messages_exclude_hidden_expectation` (AC-57/AC-20);
+    - `test_dry_run_persists_nothing` (AC-58: store write spies = 0, before/after snapshot equal);
+    - `test_dry_run_validation_codes_zero_calls` (AC-59: every code, mock LLM calls 0);
+    - `test_dry_run_502_llm_failed`, `test_dry_run_504_eval_timeout` (AC-59);
+    - `test_manual_invalid_diff_cases` and `test_manual_60001_too_large` and `test_manual_off_hunk_invalid_range` (AC-66);
+    - `test_manual_must_not_flag_confirmed_origin_manual` (AC-67, agent + skill owner);
+    - `test_patch_manual_diff_rederives_file_bumps_updated_at`, `test_patch_finding_case_diff_unchanged` (AC-68);
+    - `test_manual_no_meta_neutral_framing` (AC-69, captured messages);
+    - `test_skill_case_of_deleted_skill_404` (AC-76).
+
+- [ ] **T23 agent-side UI: Run case in the preview, per-case Run, New eval case [AC-57, AC-60, AC-62, AC-63, AC-64, AC-65, AC-78]** → `EvalCasePreviewModal.test.tsx` (extended), `EvalsTab.test.tsx` (extended).
+  - **AC-IDs:** AC-57 (UI), AC-60, AC-62 (row update), AC-63 (disabled), AC-64 (Evals tab headline), AC-65 (agent tab), AC-78
+  - **Action:**
+    - **`EvalCasePreviewModal`** footer becomes **Cancel · Run case (1 call hint) · Save / Save as draft**. Run case calls `useFindingDryRun` with the current name and range, then renders `DryRunResult` and the outdated marker after edits. Pending → both disabled + `aria-busy`.
+    - **`EvalsTab`:**
+      - a per-row **Run** button: confirmed cases only, disabled with a tooltip for drafts, hint "1 call". It calls `useStartEvalRun({case_id})`, and the row status/caption update through polling;
+      - **Run all evals** shows a hint of N calls;
+      - **New eval case** opens `CaseEditorModal` for owner `{kind:'agent', id}`;
+      - the EVAL METRICS block uses `fullSuiteRuns` (AC-64);
+      - `EvalCaseModal` lets a manual case edit its diff (AC-68 UI); a finding-derived case shows the diff read-only.
+  - **Module/Type:** client / ui · **Skills:** react-best-practices, frontend-architecture, next-best-practices, react-testing-library
+  - **Owned paths:** `client/src/app/repos/[repoId]/pulls/[number]/_components/FindingCard/**`, `client/src/app/agents/[id]/_components/AgentEditor/_components/EvalsTab/**`
+  - **Depends-on:** T22 (live check after T21) · **Risk:** medium
+  - **Known gotchas:**
+    - `import type` only;
+    - do not add i18n keys; report missing keys to the main session (T22 owns `eval.json`);
+    - keep components under ~200 lines (split the row actions if needed).
+  - **Acceptance:**
+    - `cd client && pnpm typecheck && pnpm exec vitest run EvalCasePreviewModal FindingCard EvalsTab AgentEditor` green. Named tests:
+      - `test_preview_buttons_order_and_dry_run_result`;
+      - `test_preview_dry_run_pending_disables`;
+      - `test_row_run_confirmed_posts_case_id`;
+      - `test_row_run_disabled_for_draft`;
+      - `test_metrics_ignore_newer_single_case_run`;
+      - `test_new_case_opens_editor_agent_owner`;
+      - `test_call_count_hints_run_all_and_row`;
+    - live: on a PR finding, preview → Run case → result shown → Save; Evals tab row Run → status updates; New eval case → paste diff → Run case → Save.
+
+- [ ] **T24 skill Evals tab + skill Compare + dashboard Skills section + single-case label [AC-62, AC-64, AC-70, AC-74, AC-77, AC-78]** → `client/src/app/skills/[id]/_components/SkillEditor/_components/EvalsTab/{SkillEvalsTab,SkillCompareModal}.test.tsx`, `client/src/app/eval/_components/{EvalDashboard,AgentEvalView,RunDetailModal}.test.tsx` (extended).
+  - **AC-IDs:** AC-62 (history label), AC-64 (dashboard), AC-70, AC-74, AC-77, AC-78
+  - **Action:**
+    - **Skill tab registration:** add `{key:"evals", label:"Evals", icon:<existing>}` to `SkillEditor.tsx` `TABS` (B4), and `"evals"` to `VALID_TABS` in `skills/[id]/page.tsx`.
+    - **`SkillEvalsTab`:**
+      - the case list reuses the AC-13 row layout from the treatment arm (B1), with confirm/edit/delete;
+      - **New eval case** → `CaseEditorModal` with owner skill; its Run case is the treatment-only dry-run with a "1 call" hint;
+      - **Run skill evals** shows a "2N calls" hint;
+      - the latest run shows control, treatment and Δ for recall, precision and citation, plus traces passed for both arms and the cost;
+      - run history is listed.
+    - **`SkillCompareModal`** (AC-74): older → newer values for both arms and Δ; a skill body diff via `components/eval/prompt-diff`; baseline prompt or model changes; and the AC-43 warning when dataset versions differ.
+    - **Dashboard (`app/eval`):**
+      - `EvalDashboard` gets a **Skills** section from `useEvalSkills`: name, case count, run count, latest treatment R/P/C and Δ vs control (AC-77);
+      - `AgentEvalView` headline cards and the regression banner use full-suite runs only (AC-64);
+      - the runs table labels `single_case` runs "single case" (AC-62);
+      - "Run eval" shows an N-calls hint;
+      - `RunDetailModal` renders `arm` rows for skill runs and the cost per result (AC-78).
+  - **Module/Type:** client / ui · **Skills:** frontend-architecture, react-best-practices, next-best-practices, react-testing-library, security
+  - **Owned paths:**
+    - `client/src/app/skills/[id]/page.tsx`
+    - `client/src/app/skills/[id]/_components/SkillEditor/SkillEditor.tsx`, `client/src/app/skills/[id]/_components/SkillEditor/_components/EvalsTab/**`
+    - `client/src/app/eval/**` (except the files T22 touched, which are done by then)
+  - **Depends-on:** T22 · **Risk:** medium-high (largest UI task)
+  - **Known gotchas:**
+    - skill body text renders as text only;
+    - skill and agent runs are never mixed in one list or series (D-14);
+    - `import type` only;
+    - report missing i18n keys instead of editing `eval.json`.
+  - **Acceptance:**
+    - `cd client && pnpm typecheck && pnpm exec vitest run SkillEvalsTab SkillCompareModal EvalDashboard AgentEvalView RunDetailModal` green. Named tests:
+      - `test_skill_tab_present_cases_actions`;
+      - `test_skill_run_view_arms_delta_cost`;
+      - `test_skill_compare_body_diff_one_line`;
+      - `test_skill_compare_dataset_warning`;
+      - `test_dashboard_skills_section`;
+      - `test_agent_view_headline_full_suite_only`;
+      - `test_banner_ignores_single_case`;
+      - `test_runs_table_single_case_label`;
+      - `test_run_skill_evals_hint_2n`;
+    - live: `/skills/<id>?tab=evals` → New case → Run skill evals → arms + Δ; `/eval` shows the Skills section; no 500.
+
+- [ ] **T21 routes + integration tests [AC-57, AC-58, AC-59, AC-60, AC-61, AC-62, AC-63, AC-67, AC-68, AC-71, AC-72, AC-75, AC-76, AC-77]** → `server/test/evals-a2.it.test.ts` + a live curl check for AC-61.
+  - **AC-IDs:** AC-57..AC-63, AC-67, AC-68, AC-71, AC-72, AC-75, AC-76, AC-77
+  - **Action:** in `evals/routes.ts`, each route has zod schemas from the contracts:
+    - `POST /findings/:id/eval-case/dry-run` (`FindingDryRunBody` → `EvalDryRunResult`);
+    - `POST /agents/:id/eval-cases` (`ManualEvalCaseBody` → 201 `EvalCaseRecord`);
+    - `POST /agents/:id/eval-cases/dry-run`;
+    - `POST /skills/:id/eval-cases`;
+    - `POST /skills/:id/eval-cases/dry-run`;
+    - `GET /skills/:id/eval-cases`;
+    - `POST /skills/:id/eval-runs` → 202;
+    - `GET /skills/:id/eval-runs`;
+    - `GET /eval-skills`;
+    - `POST /agents/:id/eval-runs` gets the optional body `StartEvalRunBody`;
+    - `PATCH /eval-cases/:id` accepts `input_diff`.
+    - The three dry-run routes get `config.rateLimit {max:10, timeWindow:'1 minute', keyGenerator: workspaceId, errorResponseBuilder → AppError('rate_limited', …, 429)}` (B5).
+    - `evals-a2.it.test.ts` (testcontainers, skips without Docker; scripted fake LLM via overrides):
+      - `test_dry_run_one_call_and_row_counts_unchanged` (AC-57, AC-58);
+      - `test_dry_run_codes_zero_calls` (AC-59);
+      - `test_single_case_run_202_one_result_scope_label` (AC-62);
+      - `test_single_case_draft_422_foreign_404_running_409` (AC-63);
+      - `test_manual_case_create_confirmed_both_kinds` (AC-67);
+      - `test_patch_manual_diff_new_dataset_version_next_run` (AC-68);
+      - `test_skill_run_2_calls_per_case_arms_persisted` (AC-71, AC-73);
+      - `test_skill_run_model_follows_skill_eval_setting` (AC-72);
+      - `test_skill_run_partial_case_cap_and_409` (AC-75);
+      - `test_agent_routes_exclude_skill_cases_and_vice_versa`, `test_skill_delete_cascades_runs_cases_404` (AC-76);
+      - `test_eval_skills_summary` (AC-77).
+  - **Module/Type:** server / backend (presentation) · **Skills:** fastify-best-practices, security, zod
+  - **Owned paths:** `server/src/modules/evals/routes.ts`, `server/test/evals-a2.it.test.ts`
+  - **Depends-on:** T19, T20 · **Risk:** medium
+  - **Known gotchas:**
+    - rate limiting is off under `NODE_ENV=test`, so AC-61 is checked live;
+    - response schemas fail closed, so mappers must match exactly;
+    - `.it` files may flake under parallel load; run them alone.
+  - **Acceptance:**
+    - `cd server && pnpm typecheck && pnpm exec vitest run --exclude '**/*.it.test.ts'` green;
+    - `pnpm exec vitest run test/evals-a2.it.test.ts test/evals.it.test.ts` green with Docker;
+    - live: `for i in $(seq 11); do curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'content-type: application/json' -d '{}' :3001/findings/<id>/eval-case/dry-run; done` ends in `429` with body code `rate_limited`, and the LLM is not called for the 11th request (AC-61).
+
+- [ ] **T25 verify:l06 extension + final verification [AC-51 (ext), AC-60, AC-78, all]** → `cd server && pnpm verify:l06` + the full gate list.
+  - **AC-IDs:** AC-51 (still green; extended with fast no-LLM tests), regression gate for AC-1..AC-78
+  - **Action:**
+    1. Extend `verify:l06` with only `src/modules/evals/snapshot.test.ts` (single-case `dataset_version`, `parseManualDiff`). The control/treatment Δ table is already inside `scoring.test.ts`. No real model and no Docker requirement are added.
+    2. Run:
+       - `cd server && pnpm verify:l06`;
+       - `pnpm typecheck && pnpm exec vitest run --exclude '**/*.it.test.ts'`;
+       - `pnpm exec vitest run '**/*.it.test.ts'`;
+       - `cd client && pnpm typecheck && pnpm test`;
+       - stop dev → `pnpm build` → restart dev;
+       - reviewer-core is untouched (sanity check only).
+    3. Live (with the Settings → Models `skill_eval` row visible):
+       - AC-57/60: preview Run case;
+       - AC-62/63: per-case Run;
+       - AC-65..68: Case Editor on the agent and skill tabs;
+       - AC-70..74: skill run + Compare;
+       - AC-77: dashboard Skills section;
+       - AC-78: call-count hints and costs;
+       - AC-61: the curl loop from T21.
+  - **Module/Type:** server config + verification · **Skills:** typescript-expert
+  - **Owned paths:** `server/package.json`
+  - **Depends-on:** T21, T23, T24 · **Risk:** low
+  - **Acceptance:**
+    - `pnpm verify:l06` exits 0 in under 60 s without Docker;
+    - breaking `deltaMetrics` turns it red (verify once, then revert);
+    - all gates are green; the live checks pass.
+
 ## Testing strategy
 - **Mandatory (addendum §B.1):**
   - the scoring table and the zero-LLM scoring test (T3);
@@ -719,10 +1168,14 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
 - **T4 touches the live review path** → a pure move plus re-exports, and the full server suite plus `reviews.it` must stay green.
 - **Contract drift between copies** → a new byte-identical file and the parity test in `verify:l06`.
 - **Line-based matching limits** (spec §Scoring) → deliberate and documented. Not mitigated.
+- **(A2) T18/T19 generalise shipped code** (store interface, executor arms) → existing T5/T7/T8 tests stay in the acceptance lists; the agent path stays a 1-arm special case.
+- **(A2) Skill runs double cost** (2N calls) → the US$2 cap covers both arms, there are call-count hints (AC-78), and the cheap `skill_eval` default.
+- **(A2) Dry-run is an unpersisted model call** → rate-limited 10/min per workspace (live-checked), one call, and validation before the call.
+- **(A2) Migration 0015 on a shared DB** → T15 checkpoint, additive only.
 - **The cost of AC-53 runs** (~$0.02 × 8 cases × 3 runs) → trivial, and capped at $2 per run.
 
 ## Red-flags check
-- [x] Every requirement (AC-1..AC-56) maps to a task (table below)
+- [x] Every requirement (AC-1..AC-78) maps to a task (table below)
 - [x] Every task header cites AC-IDs; the AC → task → test table covers every AC
 - [x] No specification was authored or edited; gaps A1–A10 were resolved by spec Amendment 1
 - [x] Execution mode recorded (multi-agent, Sonnet implementers) and the plan is shaped for it
@@ -731,8 +1184,13 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
   - W1: T1 (db), T2 (contracts), T3 (evals pure files);
   - W2: T4 (reviews + `_shared`), T5 (evals repo/mappers), T10 (client hooks/components/eval.json);
   - W3: T6, T7 (separate evals files), T11 (FindingCard), T12 (agents/[id] + agents.json), T13 (app/eval + nav).
+  - W7: T15 (db + migrations it test), T16 (contracts + `lib/feature-models.ts` + parity test), T17 (evals pure files + new case-input/execute-case);
+  - W8: T18 (repository/mappers), T22 (client hooks, `components/eval`, `eval.json`, prompt-diff move);
+  - W9: T19 (run-service/executor + run tests), T20 (case-service/dry-run-service + case tests), T23 (FindingCard + AgentEditor EvalsTab), T24 (skills/[id] + SkillEditor + app/eval).
 - [x] Every Acceptance is a command, a named test, or a concrete live check
 - [x] The edit to an existing shared contract (`FindingRecord.eval_case_id`) is called out explicitly
+- [x] (A2) The `platform.ts` `FeatureModelId`/`FEATURE_MODELS` edit and the nullable `EvalSuiteRun.agent_id`/`agent_config` are called out explicitly (T16)
+- [x] (A2) Spec gaps B1–B8 are listed at the top as labelled assumptions; the spec was not edited
 
 ## AC → task → test traceability
 | AC | Task(s) | Test(s) |
@@ -749,9 +1207,9 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
 | AC-10 | T4, T8, T11 | `reviews-helpers.test.ts` › eval_case_id; `test_pulls_reviews_carry_eval_case_id`; `FindingCard.test.tsx` › "Eval case created" |
 | AC-11 | T6, T8 | `test_snapshot_immutable_after_pr_change`; `test_case_unchanged_after_pr_and_finding_update` |
 | AC-12 | T3, T6 | `snapshot.test.ts` › rangeInFragment; `test_invalid_range_422` |
-| AC-13 | T3, T5, T12 | `scoring.test.ts` › `got` = in-zone kept findings; `EvalsTab.test.tsx` › status rows + caption + badge |
+| AC-13 | T3, T5, T12, T18 | `scoring.test.ts` › `got` = in-zone kept findings; `EvalsTab.test.tsx` › status rows + caption + badge; (A2) latest result from any scope → `test_single_case_run_202_one_result_scope_label` |
 | AC-14 | T6, T8, T12 | `test_confirm_draft_bumps_updated_at`; `test_dismissed_draft_then_confirm`; `EvalsTab.test.tsx` › Confirm |
-| AC-15 | T6, T12 | `test_patch_ignores_input_diff`, `test_invalid_range_422`; `EvalsTab.test.tsx` › edit modal |
+| AC-15 | T6, T12, T20 | `test_patch_ignores_input_diff`, `test_invalid_range_422`; `EvalsTab.test.tsx` › edit modal; (A2) `test_patch_finding_case_diff_unchanged` |
 | AC-16 | T1, T6, T8, T12 | `test_delete_case_keeps_run_result_snapshot`; `EvalsTab.test.tsx` › delete confirm |
 | AC-17 | T7 | `test_provider_not_configured_0_calls` |
 | AC-18 | T7 | `test_no_confirmed_cases_422_no_run` |
@@ -773,23 +1231,45 @@ The client tasks T11–T13 build against the contracts with mocked hooks, and th
 | AC-34 | T3, T9 | `scoring.test.ts` › boundary / other file / adjacent / dropped |
 | AC-35 | T3, T9 | `scoring.test.ts` › formula table incl. must_not_flag lowers precision |
 | AC-36 | T3, T10 | `scoring.test.ts` › n/a cases; `eval.utils.test.ts` › fmtPct(null) |
-| AC-37 | T12 | `EvalsTab.test.tsx` › metrics block + dashboard link |
-| AC-38 | T10, T12 | `MetricCards.test.tsx` › same / different dataset / n/a |
+| AC-37 | T12, T23 | `EvalsTab.test.tsx` › metrics block + dashboard link; (A2) `test_metrics_ignore_newer_single_case_run` |
+| AC-38 | T10, T12, T22 | `MetricCards.test.tsx` › same / different dataset / n/a; (A2) `test_full_suite_only_baseline` |
 | AC-39 | T10, T12, T13 | `MetricCards.test.tsx`/RunMeta; `EvalDashboard.test.tsx` › four meta fields |
 | AC-40 | T13 | `RunDetailModal.test.tsx` (expected/got per AC-13) |
 | AC-41 | T13 | `AgentEvalView.test.tsx` › Compare 1/3 disabled, 2 opens; `CompareModal.test.tsx` › deltas |
 | AC-42 | T13 | `prompt-diff.test.ts`; `CompareModal.test.tsx` › unchanged text |
 | AC-43 | T13 | `CompareModal.test.tsx` › dataset warning |
-| AC-44 | T13 | `AgentEvalView.test.tsx` › regression banner |
+| AC-44 | T13, T24 | `AgentEvalView.test.tsx` › regression banner; (A2) `test_banner_ignores_single_case` |
 | AC-45 | T13 | `nav.test.ts` › Eval Dashboard item, order intact, active key |
-| AC-46 | T8, T13 | `EvalDashboard.test.tsx` › two-agent fixture with case and run counts; `GET /eval-agents` in `evals.it.test.ts` |
+| AC-46 | T8, T13, T18, T24 | `EvalDashboard.test.tsx` › two-agent fixture with case and run counts; `GET /eval-agents` in `evals.it.test.ts`; (A2) latest = full-suite → `test_agent_view_headline_full_suite_only`, `mappers.test.ts` |
 | AC-47 | T13 | `AgentEvalView.test.tsx` › "N runs on the M-case gold set", Run eval, Recent runs |
 | AC-48 | T10, T11, T12, T13 | `eval.json` keys; hardcoded-label grep in each UI task's Acceptance |
 | AC-49 | T6, T7, T8 | `test_foreign_workspace_404`; `test_foreign_agent_404`; `test_foreign_ids_404_codes` |
-| AC-50 | T2, T8, T9 | `eval-contracts-parity.test.ts`; route schemas = contracts (`routes-smoke`, it tests) |
-| AC-51 | T9 | `cd server && pnpm verify:l06` green; red on a broken formula |
+| AC-50 | T2, T8, T9, T16 | `eval-contracts-parity.test.ts` (extended in T16 to the new shapes + `FeatureModelId`); route schemas = contracts (`routes-smoke`, it tests) |
+| AC-51 | T9, T25 | `cd server && pnpm verify:l06` green; red on a broken formula; (A2) + `snapshot.test.ts`, red on a broken `deltaMetrics` |
 | AC-52 | T14 | manual: Evals tab badge ≥ 8 confirmed (≥ 5 must_find, ≥ 3 must_not_flag) |
 | AC-53 | T14 | manual: Compare screenshots v1→v2, v1→v3 on one dataset_version |
 | AC-54 | T1, T5, T6, T8 | `test_case_of_deleted_agent_404`; `test_agent_delete_cascades_runs_cases_404` |
 | AC-55 | T5, T7, T8, T13 | `test_result_row_written_before_next_case`, `test_crash_midrun_keeps_written_results`; `test_progressive_results_visible_during_run`, `test_interrupted_run_keeps_written_results`; `RunDetailModal.test.tsx` › running run shows partial results |
 | AC-56 | T3, T5, T7, T8, T12 | `scoring.test.ts` › skipped not passed; `mappers.test.ts` › skipped latest; `test_case_cap_52_cases_partial`; `test_case_cap_rows_listed_as_skipped`; `EvalsTab.test.tsx` › skipped row |
+| AC-57 | T17, T20, T21, T22, T23, T24 | `test_execute_case_one_call`; `test_dry_run_one_call_result_fields`, `test_skill_dry_run_treatment_only_one_call`, `test_dry_run_messages_exclude_hidden_expectation`; `test_dry_run_one_call_and_row_counts_unchanged`; `test_dry_run_result_fields_cost_dash`; `test_preview_buttons_order_and_dry_run_result` |
+| AC-58 | T20, T21 | `test_dry_run_persists_nothing`; `test_dry_run_one_call_and_row_counts_unchanged` |
+| AC-59 | T20, T21 | `test_dry_run_validation_codes_zero_calls`, `test_dry_run_502_llm_failed`, `test_dry_run_504_eval_timeout`; `test_dry_run_codes_zero_calls` |
+| AC-60 | T22, T23 | `test_buttons_order_cancel_runcase_save`, `test_pending_disables_runcase_and_save`, `test_outdated_after_edit`; `test_preview_dry_run_pending_disables` |
+| AC-61 | T21, T25 | live curl loop → 11th request `429 rate_limited`, no LLM call (rate limit is off under NODE_ENV=test) |
+| AC-62 | T15, T17, T18, T19, T21, T23, T24 | `test_dataset_version_single_case_equals_one_element_set`; `test_single_case_scope_mapped`; `test_single_case_run_scope_and_dataset_version`; `test_single_case_run_202_one_result_scope_label`; `test_row_run_confirmed_posts_case_id`; `test_runs_table_single_case_label` |
+| AC-63 | T19, T21, T23 | `test_single_case_draft_422_case_not_confirmed`, `test_single_case_foreign_case_404`, `test_single_case_409_while_running`; `test_single_case_draft_422_foreign_404_running_409`; `test_row_run_disabled_for_draft` |
+| AC-64 | T18, T22, T23, T24 | `mappers.test.ts` › agent summary latest = full-suite; `test_full_suite_only_baseline`; `test_metrics_ignore_newer_single_case_run`; `test_agent_view_headline_full_suite_only`, `test_banner_ignores_single_case` |
+| AC-65 | T22, T23, T24 | `test_editor_fields_and_file_from_diff`; `test_new_case_opens_editor_agent_owner`; `test_skill_tab_present_cases_actions` |
+| AC-66 | T17, T20, T22 | `test_parse_manual_diff_rejects_two_files_deletion_only_garbage`, `test_parse_manual_diff_60001_too_large`; `test_manual_invalid_diff_cases`, `test_manual_60001_too_large`, `test_manual_off_hunk_invalid_range`; `test_invalid_diff_message` |
+| AC-67 | T15, T18, T20, T21 | `test_manual_case_origin_and_null_meta`; `test_manual_must_not_flag_confirmed_origin_manual`; `test_manual_case_create_confirmed_both_kinds` |
+| AC-68 | T20, T21, T23 | `test_patch_manual_diff_rederives_file_bumps_updated_at`, `test_patch_finding_case_diff_unchanged`; `test_patch_manual_diff_new_dataset_version_next_run`; EvalCaseModal manual-diff edit in `EvalsTab.test.tsx` |
+| AC-69 | T17, T20 | `test_manual_no_meta_neutral_task_no_description`, `test_manual_title_only_no_number_author`; `test_manual_no_meta_neutral_framing` |
+| AC-70 | T24 | `test_skill_tab_present_cases_actions` |
+| AC-71 | T15, T19, T21 | `test_skill_run_two_calls_per_case_control_has_no_skill`; `test_skill_run_2_calls_per_case_arms_persisted` |
+| AC-72 | T16, T17, T19, T21 | parity › `FeatureModelId` incl. `skill_eval`; `test_skill_snapshot_fields`; `test_skill_run_snapshot_fields_and_feature_model`; `test_skill_run_model_follows_skill_eval_setting` |
+| AC-73 | T15, T17, T18, T19, T21 | `test_delta_treatment_minus_control`, `test_delta_null_when_either_na`; `test_skill_run_maps_arms_and_delta`; `test_skill_run_arms_metrics_and_delta`; `test_skill_run_2_calls_per_case_arms_persisted` |
+| AC-74 | T24 | `test_skill_run_view_arms_delta_cost`, `test_skill_compare_body_diff_one_line`, `test_skill_compare_dataset_warning` |
+| AC-75 | T19, T21 | `test_skill_run_cost_cap_covers_both_arms`, `test_skill_run_log_agent_calls_2x`, `test_skill_run_409_and_no_confirmed_422`; `test_skill_run_partial_case_cap_and_409` |
+| AC-76 | T15, T18, T20, T21 | `test_skill_case_of_deleted_skill_404`; `test_agent_routes_exclude_skill_cases_and_vice_versa`, `test_skill_delete_cascades_runs_cases_404` |
+| AC-77 | T18, T21, T24 | `test_eval_skills_summary`; `test_dashboard_skills_section` |
+| AC-78 | T22, T23, T24, T25 | `test_call_count_hint_values`, `test_dry_run_result_fields_cost_dash`; `test_call_count_hints_run_all_and_row`; `test_run_skill_evals_hint_2n`, `test_skill_run_view_arms_delta_cost`; live check |
