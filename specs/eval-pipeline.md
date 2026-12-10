@@ -146,9 +146,14 @@ This is the **product** plane (regression of DevDigest's own review agent). It i
 
 ### Navigation & dashboard (US-8)
 - AC-45: The left sidebar shall contain an **Eval Dashboard** item in the SKILLS LAB section that opens the Eval Dashboard and shows as active on its pages, without changing the existing order of Agents and Skills.   _(observable: nav test — item present, Agents/Skills order intact; active key on `/eval…`)_
-- AC-46: WHEN the Eval Dashboard opens, the system shall list each agent that has eval cases, with name, model, case count, run count, latest full-suite run (prompt version, date, `passed/total`) and its Recall / Precision / Citation, plus a **Recent eval runs · all agents** table (agent, time, prompt version, dataset version, the three metrics, pass, cost) of the 20 latest runs in the workspace.   _(observable: component test on a two-agent fixture)_
+- AC-46: WHEN the Eval Dashboard opens, the system shall list each agent that has eval cases, with name, model, case count, run count, latest full-suite run (prompt version, date, `passed/total`) and its Recall / Precision / Citation, plus a **Recent eval runs · all agents** table (agent, time, prompt version, dataset version, the three metrics, pass, cost) of the 20 latest **agent** runs in the workspace. Skill runs are not listed there; they appear in the Skills section (AC-77).   _(observable: component test on a two-agent fixture; a skill run is absent from the table)_
 - AC-47: WHEN the user opens one agent on the Eval Dashboard, the system shall show "N runs on the M-case gold set", the metric cards with deltas (AC-38), a **Run eval** action (AC-19), and the Recent runs list with selection for Compare (AC-41).   _(observable: component test)_
-- AC-48: The system shall take every user-visible eval label from the `eval` message namespace (English), reusing the existing dashboard/caseEditor/evalsTab strings and adding only missing ones. Two exceptions follow existing patterns: the sidebar label is defined like the other hardcoded sidebar nav labels, and the AgentEditor **Evals** tab label lives in the `agents` namespace next to the other editor tab labels.   _(observable: no hardcoded strings in eval components; new keys in `eval.json`; tab label key in `agents.json`; sidebar label beside the existing nav items)_
+- AC-48: The system shall take every user-visible eval label from the `eval` message namespace (English), reusing the existing dashboard/caseEditor/evalsTab strings and adding only missing ones. Three exceptions follow existing patterns:
+  - the sidebar label is defined like the other hardcoded sidebar nav labels;
+  - the AgentEditor **Evals** tab label lives in the `agents` namespace next to the other editor tab labels;
+  - the SkillEditor **Evals** tab label follows the SkillEditor's existing hardcoded tab-label pattern.
+
+  _(observable: no hardcoded strings in eval components; new keys in `eval.json`; tab label key in `agents.json`; sidebar label beside the existing nav items; SkillEditor tab label beside its other tab labels)_
 
 ### Security & contracts (US-9, US-10)
 - AC-49: IF an eval endpoint is called for an agent, case, run or finding that does not exist or belongs to another workspace, THEN the system shall respond 404 with a typed code (`agent_not_found`, `case_not_found`, `run_not_found`, `finding_not_found`).   _(observable: foreign id → 404 + code)_
@@ -177,7 +182,7 @@ This is the **product** plane (regression of DevDigest's own review agent). It i
 - AC-58: WHEN a dry-run completes or fails, the system shall have persisted nothing. Case, run and result-row counts, `dataset_version`, run history and case statuses stay unchanged.   _(observable: row counts identical before/after; history unchanged)_
 - AC-59: IF a dry-run request fails validation, THEN the system shall respond before any model call with the same codes as preview/create. Those are `finding_undecided`, `finding_has_no_agent`, `diff_unavailable`, `fragment_too_large`, `invalid_range` and, for manual input, `invalid_diff`; a missing provider gives `provider_not_configured`. IF the single model call fails, THEN the response shall be 502 `llm_failed`. IF the call does not finish within 120 s, THEN the response shall be 504 `eval_timeout`.   _(observable: each invalid input → its 4xx code and mock LLM call count 0; failing mock → 502; slow mock → 504)_
 - AC-60: The preview modal and the Case Editor shall offer, in this order, **Cancel · Run case · Save**. Save reads **Save as draft** for a finding-derived `must_not_flag` case. While a dry-run is in flight, Run case and Save shall be disabled with `aria-busy`. WHEN the user edits any case field after a dry-run, the shown result shall be marked "outdated — inputs changed".   _(observable: component test — button order/labels; disabled during pending; outdated marker after an edit)_
-- AC-61: IF a workspace sends more than 10 dry-run requests within one minute, THEN the system shall reject the excess with 429 `rate_limited` and make no model call.   _(observable: 11th dry-run in a minute → 429)_
+- AC-61: IF a workspace sends more than 10 dry-run requests within one minute, THEN the system shall reject the excess with 429 and make no model call. The body uses the app's error envelope with code `rate_limited`.   _(observable: 11th dry-run in a minute → 429 `{ error: { code: "rate_limited", … } }`; verified live, because rate limits are off in tests)_
 
 ### Amendment 2 — Per-case Run (US-12)
 - AC-62: WHEN the user clicks **Run** on a confirmed case row of the agent Evals tab, the system shall start a suite run limited to that one case through the same run-start contract with an optional single-case filter. The run responds 202 like AC-19, has scope `single_case`, and its `dataset_version` is computed over that single case (AC-23). It shall appear in run history labelled "single case" and update the case's status and caption (AC-13).   _(observable: POST with `case_id` → 202; run detail has 1 result, `scope: single_case`; row status updates; history lists it with the label)_
@@ -194,11 +199,11 @@ This is the **product** plane (regression of DevDigest's own review agent). It i
 - AC-66: IF the pasted diff does not parse to exactly one file with at least one hunk that has new-side lines, THEN saving or dry-running shall be refused with 422 `invalid_diff`. A diff over 60,000 characters shall be refused with `fragment_too_large`, never truncated. A range outside the diff's changed lines shall be refused with `invalid_range` (AC-12 rules).   _(observable: two-file diff, deletion-only diff and garbage → `invalid_diff`; 60,001 chars → `fragment_too_large`; off-hunk range → `invalid_range`)_
 - AC-67: WHEN a manual case is saved, the system shall create it with origin `manual`, no source finding and status `confirmed`, for both expectation types (D-9). The owner shall be the agent or skill of the tab. The pasted diff is stored as the case's input diff, and the PR title/description as its PR meta.   _(observable: integration test — `must_not_flag` manual case is `confirmed`; `source_finding_id` null; `owner_kind` matches the tab)_
 - AC-68: WHEN the user edits a manual case, the system shall also allow replacing its input diff. It shall re-validate per AC-66, re-derive the file, re-validate the range and update `updated_at`. Finding-derived cases keep the input diff read-only (AC-15).   _(observable: PATCH new diff on a manual case → stored, file re-derived, new `updated_at`, new `dataset_version` on the next run; same PATCH on a finding-derived case → diff unchanged)_
-- AC-69: WHEN a manual case without PR meta is executed (run or dry-run), the system shall give the agent the diff with a neutral task framing that has no PR number, title or author, and no description section.   _(observable: captured messages contain no PR title/number placeholders and no description block)_
+- AC-69: WHEN a manual case is executed (run or dry-run), the system shall give the agent the diff with a neutral task line. That line includes the manual PR title only when one is set, and never a PR number or author. The description section appears only when a manual description is set.   _(observable: captured messages — no PR number/author; title present only when set; no description block when the description is null)_
 
 ### Amendment 2 — Skill evals (US-14)
-- AC-70: The skill editor shall have an **Evals** tab next to its existing tabs. It lists the skill's cases with the AC-13 row layout and offers **New eval case** (AC-65), confirm, edit, delete and **Run skill evals**.   _(observable: component test on the skill page — tab present, case list, actions)_
-- AC-71: WHEN a skill eval run starts, the system shall execute each snapshot case twice, sequentially. The control arm uses the baseline reviewer config without any skill. The treatment arm uses the baseline plus only this skill, injected the way the product injects skills. Both arms follow AC-20 inputs and the AC-21 gate, making 2 model invocations per case.   _(observable: LLM mock — 2 calls per case; control messages contain no skill section; treatment messages contain exactly this skill)_
+- AC-70: The skill editor shall have an **Evals** tab next to its existing tabs. It lists the skill's cases with the AC-13 row layout and offers **New eval case** (AC-65), confirm, edit, delete and **Run skill evals**. Each case's status, its "expected N, got M" caption and the `X / Y passing` badge come from the **treatment** arm.   _(observable: component test on the skill page — tab present, case list, actions; fixture where control fails and treatment passes → row shows pass)_
+- AC-71: WHEN a skill eval run starts, the system shall execute each snapshot case twice, sequentially. The control arm uses the baseline reviewer config without any skill. The treatment arm uses the baseline plus only this skill, injected the way the product injects skills. Both arms follow AC-20 inputs and the AC-21 gate, making 2 model invocations per case. A disabled skill can still be evaluated (D-15).   _(observable: disabled-skill fixture runs normally; LLM mock — 2 calls per case; control messages contain no skill section; treatment messages contain exactly this skill)_
 - AC-72: WHEN a skill eval run starts, the system shall resolve the baseline once. The baseline is a built-in constant generic review system prompt, single-pass strategy, and the provider/model from the workspace `skill_eval` feature-model setting (its default when unset, D-10). The run snapshot shall record the baseline prompt hash and text, provider, model, and the skill's name, version, content hash and full body.   _(observable: run detail exposes all fields; changing the `skill_eval` setting changes the next run's `model`)_
 - AC-73: WHEN a skill run finishes, the system shall score each arm with the same pure scoring function and store, for each arm: metrics, passed/total, tokens and cost. It shall also store Δ = treatment − control per metric (`null` when either side is n/a) and total cost.   _(observable: table test on the Δ computation incl. n/a; run detail shows both arms and Δ)_
 - AC-74: WHEN the skill Evals tab shows a run, it shall display, for both arms and Δ: recall, precision and citation accuracy; traces passed for both arms; cost; and the run history.
@@ -213,7 +218,7 @@ This is the **product** plane (regression of DevDigest's own review agent). It i
   - AC-55 and AC-56.
 
   One running skill run per skill (409 `eval_run_in_progress`). The run log reports `agent_calls` = 2 × executed cases.   _(observable: integration tests mirroring the agent ones on a skill owner; log `agent_calls == 2 × executed`)_
-- AC-76: Skill-owned cases and runs shall be reachable only through their skill, and agent routes shall never return them (and vice versa). WHEN a skill is deleted, the system shall delete its eval runs; its cases remain stored but every route addressing them responds 404 (`skill_not_found` / `case_not_found`).   _(observable: agent case list excludes skill cases; delete skill → runs gone, case GET → 404)_
+- AC-76: Owner-scoped routes (`/agents/:id/…`, `/skills/:id/…`) shall filter by owner kind, so agent routes never return skill-owned cases or runs and vice versa. A skill case id sent to an agent's per-case Run shall get 404 `case_not_found`. The by-id case routes (GET/PATCH/DELETE of one case) shall serve both owner kinds and respond 404 once the owner is gone. WHEN a skill is deleted, the system shall delete its eval runs; its cases remain stored but every route addressing them responds 404 (`skill_not_found` / `case_not_found`).   _(observable: agent case list excludes skill cases; skill case id on agent per-case Run → 404; GET/PATCH a skill case by id → 200; delete skill → runs gone, case GET → 404)_
 - AC-77: WHEN the Eval Dashboard opens, the system shall show a **Skills** section listing each skill with eval cases. Each entry shows name, case count, run count, and the latest skill run's treatment recall/precision/citation with Δ vs control.   _(observable: component test on a fixture with one skill run)_
 
 ### Amendment 2 — Cost visibility
@@ -412,6 +417,8 @@ Shapes only. Changes are additive and identical in both shared copies. Template 
   - errors: 404; 422 (codes per AC-59); 429 `rate_limited`; 502 `llm_failed`; 504 `eval_timeout`.
 - **(A2) manual create:** `POST /agents/:id/eval-cases` and `POST /skills/:id/eval-cases`.
   - Body: `{ name, input_diff, expectation, start_line, end_line, severity?, category?, notes?, pr_title?, pr_description? }`.
+  - (A2.1) A manual case's stored PR meta has the shape `EvalManualMeta { title: string | null, description: string | null }`, with no PR number or author (AC-69).
+- **(A2.1) Skill-run storage (detail, not behaviour):** the run's headline metric/pass/cost columns hold the **treatment** arm. Control, Δ and per-arm stats live in new JSON columns.
   - Responses: 201 case; 404 `agent_not_found` | `skill_not_found`; 422 `invalid_diff` | `fragment_too_large` | `invalid_range` | `validation_error`.
 - **(A2) case edit:** `PATCH /eval-cases/:id` additionally accepts `input_diff` for manual cases only (AC-68).
 - **(A2) per-case Run:** `POST /agents/:id/eval-runs` accepts an optional body `{ case_id }`.
@@ -451,8 +458,10 @@ Shapes only. Changes are additive and identical in both shared copies. Template 
 - D-13 **Manual cases may change `input_diff`; finding-derived cases may not** (AC-68, AC-15). Rationale: a finding-derived fragment is evidence of a past review, while a manual diff is user-authored and may be corrected. The edit bumps `updated_at`, so the next run gets a new `dataset_version`.
 - D-14 **Eval Dashboard lists skills** in a separate Skills section with the latest Δ (AC-77). Agents and skills are never mixed into one series.
 
+- D-15 **Skill case status comes from the treatment arm; disabled skills can be evaluated** (AC-70, AC-71). Rationale: the treatment arm is the skill under test, so it decides pass/fail. `enabled` only gates product reviews, not evaluation.
+
 ## Open questions
-None. All clarifications were resolved (D-1..D-14).
+None. All clarifications were resolved (D-1..D-15).
 
 ## Amendments
 - **Amendment 1 (2026-12-09):** resolves planner gaps A1–A10 + cross-model review items.
@@ -484,6 +493,15 @@ None. All clarifications were resolved (D-1..D-14).
     - `INSIGHTS.md` entries record eval surprises;
     - evidence: the agent's set shows ≥ 8 cases of both expectation types (currently 10);
     - the demo shows the preview modal, Run case, per-case Run, New eval case and the skill Evals tab.
+- **Amendment 2.1 (2026-12-10):** implementation-planner gap resolutions B1–B8, user-approved.
+  - B1 skill case status, caption and passing badge come from the treatment arm (AC-70, D-15).
+  - B2 by-id case routes serve both owner kinds and 404 once the owner is gone; owner-scoped routes filter by owner kind (AC-76).
+  - B3 manual PR meta is `EvalManualMeta {title|null, description|null}`; the neutral task line shows the title only when set and never a PR number or author (AC-69, Contracts).
+  - B4 the SkillEditor Evals tab label follows the SkillEditor's hardcoded-label pattern (AC-48).
+  - B5 the 429 body uses the app envelope with code `rate_limited`, verified live (AC-61).
+  - B6 "Recent eval runs · all agents" lists agent runs only (AC-46).
+  - B7 disabled skills can be evaluated (AC-71, D-15).
+  - B8 skill-run headline columns hold the treatment arm; control, Δ and per-arm stats go in JSON columns (Contracts only).
 
 ## Grounding in the current code (evidence, not prescription)
 - Accept/Dismiss:
