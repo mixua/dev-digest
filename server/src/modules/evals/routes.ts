@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 import {
@@ -8,6 +8,11 @@ import {
   EvalCasePreview,
   EvalCaseList,
   EvalCaseRecord,
+  EvalDryRunResult,
+  EvalSkillSummaryList,
+  FindingDryRunBody,
+  ManualEvalCaseBody,
+  StartEvalRunBody,
   EvalOk,
   EvalRunList,
   EvalSuiteRunDetail,
@@ -16,8 +21,20 @@ import {
 } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
+import { AppError } from '../../platform/errors.js';
 import { EvalCaseService } from './case-service.js';
+import { EvalDryRunService } from './dry-run-service.js';
 import { EvalRunService } from './run-service.js';
+
+// Dry-run = a real model call: 10/min per workspace, app-envelope 429 (B5).
+const dryRunLimit = (app: FastifyInstance) => ({
+  rateLimit: {
+    max: 10,
+    timeWindow: '1 minute',
+    keyGenerator: async (req: FastifyRequest) => (await getContext(app.container, req)).workspaceId,
+    errorResponseBuilder: () => new AppError('rate_limited', 'Too many dry-run requests, retry in a minute', 429),
+  },
+});
 
 const RecentQuery = z.object({ limit: z.coerce.number().int().min(1).max(50).default(20) });
 
@@ -29,6 +46,7 @@ export default async function evalRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const cases = new EvalCaseService(app.container);
   const runs = new EvalRunService(app.container);
+  const dryRuns = new EvalDryRunService(app.container);
   const ws = async (req: Parameters<typeof getContext>[1]) =>
     (await getContext(app.container, req)).workspaceId;
 
@@ -82,9 +100,11 @@ export default async function evalRoutes(appBase: FastifyInstance) {
 
   app.post(
     '/agents/:id/eval-runs',
-    { schema: { params: IdParams, response: { 202: StartEvalRunResponse } } },
+    { schema: { params: IdParams, body: StartEvalRunBody.nullish(), response: { 202: StartEvalRunResponse } } },
     async (req, reply) => {
-      const { run_id, status } = await runs.start(await ws(req), req.params.id, req.log);
+      const { run_id, status } = await runs.start(await ws(req), req.params.id, req.log, {
+        case_id: req.body?.case_id,
+      });
       return reply.code(202).send({ run_id, status });
     },
   );
@@ -111,5 +131,61 @@ export default async function evalRoutes(appBase: FastifyInstance) {
     '/eval-agents',
     { schema: { response: { 200: EvalAgentSummaryList } } },
     async (req) => ({ agents: await runs.agentSummaries(await ws(req)) }),
+  );
+
+  app.post(
+    '/findings/:id/eval-case/dry-run',
+    {
+      schema: { params: IdParams, body: FindingDryRunBody, response: { 200: EvalDryRunResult } },
+      config: dryRunLimit(app),
+    },
+    async (req) => dryRuns.dryRunFinding(await ws(req), req.params.id, req.body),
+  );
+
+  for (const kind of ['agent', 'skill'] as const) {
+    app.post(
+      `/${kind}s/:id/eval-cases`,
+      { schema: { params: IdParams, body: ManualEvalCaseBody, response: { 201: EvalCaseRecord } } },
+      async (req, reply) =>
+        reply.code(201).send(await cases.createManual(await ws(req), { kind, id: req.params.id }, req.body)),
+    );
+    app.post(
+      `/${kind}s/:id/eval-cases/dry-run`,
+      {
+        schema: { params: IdParams, body: ManualEvalCaseBody, response: { 200: EvalDryRunResult } },
+        config: dryRunLimit(app),
+      },
+      async (req) =>
+        kind === 'agent'
+          ? dryRuns.dryRunAgent(await ws(req), req.params.id, req.body)
+          : dryRuns.dryRunSkill(await ws(req), req.params.id, req.body),
+    );
+  }
+
+  app.get(
+    '/skills/:id/eval-cases',
+    { schema: { params: IdParams, response: { 200: EvalCaseList } } },
+    async (req) => ({ cases: await cases.list(await ws(req), { kind: 'skill', id: req.params.id }) }),
+  );
+
+  app.post(
+    '/skills/:id/eval-runs',
+    { schema: { params: IdParams, response: { 202: StartEvalRunResponse } } },
+    async (req, reply) => {
+      const { run_id, status } = await runs.startSkill(await ws(req), req.params.id, req.log);
+      return reply.code(202).send({ run_id, status });
+    },
+  );
+
+  app.get(
+    '/skills/:id/eval-runs',
+    { schema: { params: IdParams, response: { 200: EvalRunList } } },
+    async (req) => ({ runs: await runs.listSkillRuns(await ws(req), req.params.id) }),
+  );
+
+  app.get(
+    '/eval-skills',
+    { schema: { response: { 200: EvalSkillSummaryList } } },
+    async (req) => ({ skills: await runs.skillSummaries(await ws(req)) }),
   );
 }
