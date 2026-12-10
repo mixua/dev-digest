@@ -3,7 +3,15 @@ import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { FindingRecord } from "@devdigest/shared";
 import messages from "../../../../../../../../messages/en/prReview.json";
+import evalMessages from "../../../../../../../../messages/en/eval.json";
 import { FindingCard } from "./FindingCard";
+
+vi.mock("@/lib/hooks/evals", () => ({
+  useEvalCasePreview: () => ({ isLoading: true }),
+  useFindingDryRun: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+  useCreateEvalCase: () => ({ mutate: vi.fn(), isPending: false, isError: false }),
+}));
+vi.mock("@/lib/toast", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
 
 afterEach(cleanup);
 
@@ -28,7 +36,7 @@ const FINDING: FindingRecord = {
 
 function renderWithIntl(ui: React.ReactElement) {
   return render(
-    <NextIntlClientProvider locale="en" messages={{ prReview: messages }}>
+    <NextIntlClientProvider locale="en" messages={{ prReview: messages, eval: evalMessages }}>
       {ui}
     </NextIntlClientProvider>,
   );
@@ -56,5 +64,24 @@ describe("FindingCard (smoke, both themes)", () => {
     expect(onAction).toHaveBeenCalledWith("accept");
     fireEvent.click(screen.getByText("Dismiss"));
     expect(onAction).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("eval-case action: disabled undecided, opens preview when decided, shows created state", () => {
+    const { unmount } = renderWithIntl(<FindingCard f={FINDING} defaultExpanded />);
+    expect(screen.getByRole("button", { name: "Turn into eval case" })).toBeDisabled();
+    unmount();
+
+    const { unmount: u2 } = renderWithIntl(
+      <FindingCard f={{ ...FINDING, accepted_at: "2026-01-01" }} defaultExpanded />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Turn into eval case" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    u2();
+
+    renderWithIntl(
+      <FindingCard f={{ ...FINDING, accepted_at: "2026-01-01", eval_case_id: "c1" }} defaultExpanded />,
+    );
+    expect(screen.getByText("Eval case created")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Turn into eval case" })).toBeNull();
   });
 });

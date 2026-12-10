@@ -58,7 +58,7 @@ export async function insertFindings(
 export async function reviewsForPull(
   db: Db,
   prId: string,
-): Promise<{ review: ReviewRow; findings: FindingRow[] }[]> {
+): Promise<{ review: ReviewRow; findings: (FindingRow & { evalCaseId: string | null })[] }[]> {
   const reviews = await db
     .select()
     .from(t.reviews)
@@ -66,7 +66,12 @@ export async function reviewsForPull(
     .orderBy(desc(t.reviews.createdAt));
   if (reviews.length === 0) return [];
   const ids = reviews.map((r) => r.id);
-  const findings = await db.select().from(t.findings).where(inArray(t.findings.reviewId, ids));
+  const joined = await db
+    .select({ finding: t.findings, evalCaseId: t.evalCases.id })
+    .from(t.findings)
+    .leftJoin(t.evalCases, eq(t.evalCases.sourceFindingId, t.findings.id))
+    .where(inArray(t.findings.reviewId, ids));
+  const findings = joined.map((j) => ({ ...j.finding, evalCaseId: j.evalCaseId }));
   return reviews.map((review) => ({
     review,
     findings: findings.filter((f) => f.reviewId === review.id),
@@ -140,4 +145,14 @@ export async function setFindingDismissed(
     .where(eq(t.findings.id, findingId))
     .returning();
   return row;
+}
+
+/** Eval case created from a finding, if any. */
+export async function evalCaseIdForFinding(db: Db, findingId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: t.evalCases.id })
+    .from(t.evalCases)
+    .where(eq(t.evalCases.sourceFindingId, findingId))
+    .limit(1);
+  return row?.id ?? null;
 }

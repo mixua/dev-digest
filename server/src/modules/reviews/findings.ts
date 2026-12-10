@@ -19,14 +19,16 @@ export async function actOnFinding(
     throw new NotFoundError('Finding not found');
   }
 
+  const evalCaseId = await repo.evalCaseIdForFinding(findingId);
+
   switch (action) {
     case 'accept': {
       const row = await repo.setFindingAccepted(findingId, new Date());
-      return { finding: findingRowToDto(row!) };
+      return { finding: findingRowToDto(row!, evalCaseId) };
     }
     case 'dismiss': {
       const row = await repo.setFindingDismissed(findingId, new Date());
-      return { finding: findingRowToDto(row!) };
+      return { finding: findingRowToDto(row!, evalCaseId) };
     }
     default:
       throw new AppError('invalid_action', `Action '${action}' is not available in the starter`, 400);

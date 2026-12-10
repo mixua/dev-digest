@@ -8,6 +8,7 @@ so the next agent/session doesn't relearn it. Append-only — see the
 
 ## What Doesn't Work
 
+- **2026-12-09** — Product evals: a "report only CRITICAL" prompt edit did NOT raise precision — the agent re-labelled its debatable WARNINGs as CRITICAL instead of dropping them (still false positives in `must_not_flag` zones); only an explicitly bad prompt ("flag every changed line") moved metrics predictably (precision 0.71→0.64, unlabeled 8→22). Structured output runs at `temperature ?? 0`, so re-running the same suite reproduces results to the token — a repeat confirms determinism, not that a delta is real; vary the dataset/prompt, read per-case results. Evidence: `server/src/adapters/llm/anthropic.ts:107`, `specs/eval-pipeline.verification.md` (AC-53).
 - **2026-12-06** — Reading a cache table keyed only by `prId` (e.g. `pr_intent` via `getIntent`) before any workspace check leaks data across workspaces: the lab's `IntentService.getOrCompute` only scoped on the cache-miss path. Call `repo.getPull(workspaceId, prId)` → `NotFoundError` first, then read the cache. Evidence: `server/src/modules/intent/service.ts:47`.
 
 ## Codebase Patterns
@@ -22,6 +23,8 @@ so the next agent/session doesn't relearn it. Append-only — see the
 
 - **2026-12-07** — Project-context (L05) ported with `context_doc_paths` naming (lab: `attached_doc_paths`); migration is ours `0013_chunky_weapon_omega`. Run-time spec reads go through `project-context/documents.ts` + `path-guard.ts` (throws, supports writes), NOT `platform/contained-read.ts` (returns null, read-only). `reviews.it.test.ts` "runs a review" can flake under parallel `.it.test` load; passes alone. Evidence: `server/src/modules/reviews/run-executor.ts`.
 
+- **2026-12-09** — `estimateCost` returns `null` for any model missing from the static `PRICING` table (Anthropic agents on `claude-sonnet-4-6` were unpriced): every run showed cost "—" and the eval `$2` cost cap could never fire, silently. When switching an agent/feature to a new model, add its price first. Evidence: `server/src/adapters/llm/pricing.ts:24,40`.
+- **2026-12-10** — Fastify + zod type provider: a POST with no body reaches the schema as `null`, so an optional body declared `.optional()` returns 422 on every bodiless call — declare it `.nullish()`. Evidence: `server/src/modules/evals/routes.ts:103`.
 - **2026-06-14** — New DB columns: edit `db/schema/*.ts`, then `pnpm db:generate` (drizzle-kit) auto-generates `00NN_*.sql`. Never hand-write migration SQL; apply with `pnpm db:migrate`.
 - **2026-12-06** — `picomatch(list, { basename: true })` silently stops matching the slash-containing patterns in a mixed list (`**/dist/**` no longer matched `dist/app.js`). Compile two matchers per rule — slash-free patterns with `basename: true`, slash patterns with an explicit `**/` prefix and no basename — and OR them. `dot: true` is needed for `.github`/`.claude`/`.env*`. Evidence: `server/src/modules/reviews/smart-diff/classify.ts:5-7`.
 - **2026-12-06** — `latestReviewIdsPerAgent` moved to `modules/_shared/latest-reviews.ts` (re-exported from `pulls/findings.ts`); reuse it for any "latest review of each agent" scope instead of importing across modules — Smart Diff `finding_lines` uses it too. Evidence: `server/src/modules/reviews/smart-diff/build.ts:2`.
@@ -33,6 +36,9 @@ so the next agent/session doesn't relearn it. Append-only — see the
 
 - **2026-12-06** — In a git worktree, `DEVDIGEST_CLONE_DIR=./clones` resolves against the worktree's `server/` (no clones there), so `POST /repos/:id/resync` "succeeds" (job `done` in ~10 ms) while `git.sync` failed and the `IndexResult` is swallowed — index stays stale. Set an absolute `DEVDIGEST_CLONE_DIR` (main checkout's `server/clones`) in the worktree `.env`. Evidence: `server/src/platform/config.ts:93-95`, `server/src/modules/repo-intel/service.ts:150-161`.
 - **2026-12-06** — `POST /repos/:id/poll` syncs PR metadata only; a PR's changed files are persisted when its detail `GET /pulls/:id` is first fetched. Until then `getPrFiles` is empty, so `/pulls/:id/blast` returns `degraded: no_data` (MCP callers hit this if nobody opened the PR). Evidence: `server/src/modules/pulls/routes.ts:208`, `server/src/modules/blast/service.ts`.
+
+- **2026-12-09** — Anthropic `completeStructured` reprompt (after a schema-invalid tool input) sent plain text after the assistant `tool_use` turn → API 400 "tool_use ids were found without tool_result", so every Anthropic reprompt failed and eval cases showed only `model_error`. Fixed on branch `fix/anthropic-reprompt-tool-result` (PR #14): answer with a `tool_result` block. To diagnose eval `model_error`, read the server log line `eval case error detail` — `executeCase` keeps its result payload-free and passes the provider message only to the `onError` log hook. Evidence: `server/src/adapters/llm/anthropic.ts`, `server/src/modules/evals/execute-case.ts:50,73`.
+- **2026-12-10** — Supersedes the 2026-12-07 note: `reviews.it.test.ts` also fails when run ALONE if the machine is loaded (a running `pnpm dev`/`next dev`): `waitForPrRuns` has a hard 10 s timeout and the map-reduce/dual-provider tests take 2.5–10 s. Stop dev servers before judging it; 3/3 green with dev stopped. Evidence: `server/test/helpers/runs.ts:19`.
 
 ## Session Notes
 
