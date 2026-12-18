@@ -13,6 +13,8 @@ so the next agent/session doesn't relearn it. Append-only — see the
 
 - **2026-11-21** — Importing a VALUE (e.g. the `Severity` zod enum, `Severity.options`) from `@devdigest/shared` in client code passes `pnpm test` + `pnpm typecheck` but breaks the Next dev build: the page returns 500 with `Module not found: Can't resolve './contracts/findings.js'` (the shared barrel uses `.js` ESM specifiers Next/webpack can't resolve). Use `import type` only; derive runtime values locally. Always open the page in the running app, not just tests. Evidence: `client/src/vendor/shared/index.ts:17`, `client/src/app/repos/[repoId]/pulls/[number]/_components/FindingsPanel/FindingsPanel.tsx:8,41`.
 
+- **2026-12-09** — Side effects inside a TanStack `queryFn` (e.g. `invalidateQueries` when an eval run is finished) re-fire on EVERY refetch/poll and once per mounted consumer (Compare mounts two runs). Keep `queryFn` a plain fetch and invalidate once on the observed `running → terminal` transition in a `useEffect` with a `useRef` of the previous status; dry-run mutations invalidate nothing. Evidence: `client/src/lib/hooks/evals.ts:121-123`.
+
 ## Codebase Patterns
 
 - **2026-06-14** — Cross-route shared components live in `src/components/<Name>/` with an `index.ts` barrel, imported via `@/components/<Name>` (e.g. `diff-viewer`, `page-shell`). Vendored UI primitives (`Badge`, `CircularScore`) live in `src/vendor/ui` under `@devdigest/ui` — different home. Evidence: `client/src/components/diff-viewer/`.

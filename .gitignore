@@ -30,3 +30,6 @@ course_artefacts/
 
 # pr-self-review local gate state
 .pr-self-review.json
+
+# skill-creator eval runs (outputs, grading, benchmarks)
+.claude/skills/*-workspace/

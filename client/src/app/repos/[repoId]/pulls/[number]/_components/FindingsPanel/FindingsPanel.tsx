@@ -96,6 +96,7 @@ export function FindingsPanel({
             <FindingCard
               key={f.id}
               f={f}
+              prId={prId}
               focused={i === focusIdx}
               defaultExpanded={i === 0}
               pending={action.isPending}

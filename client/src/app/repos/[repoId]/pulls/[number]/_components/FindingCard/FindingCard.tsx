@@ -21,6 +21,7 @@ import type { FindingRecord, FindingActionKind } from "@devdigest/shared";
 import { SEV_COLOR, SEV_COLOR_FALLBACK } from "./constants";
 import { lineLabel } from "./helpers";
 import { githubBlobUrl } from "../../../../../../../lib/github-urls";
+import { EvalCasePreviewModal } from "./EvalCasePreviewModal";
 import { s } from "./styles";
 
 export function FindingCard({
@@ -31,6 +32,7 @@ export function FindingCard({
   pending,
   repoFullName,
   headSha,
+  prId,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -39,8 +41,11 @@ export function FindingCard({
   pending?: boolean;
   repoFullName?: string | null;
   headSha?: string | null;
+  prId?: string | null;
 }) {
   const t = useTranslations("prReview");
+  const te = useTranslations("eval.caseFromFinding");
+  const [evalOpen, setEvalOpen] = React.useState(false);
   const [expanded, setExpanded] = React.useState(defaultExpanded ?? false);
   const sevColor = SEV_COLOR[f.severity] ?? SEV_COLOR_FALLBACK;
   const fileHref =
@@ -52,6 +57,7 @@ export function FindingCard({
   const muted = accepted || dismissed;
 
   return (
+    <>
     <div data-finding-id={f.id} style={s.card(!!focused, sevColor, muted)}>
       <div onClick={() => setExpanded((e) => !e)} style={s.header}>
         <div style={s.badgeWrap}>
@@ -109,9 +115,23 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            {f.eval_case_id ? (
+              <span style={s.acceptedTag}>{te("created")}</span>
+            ) : (
+              <span title={muted ? undefined : te("decisionRequired")}>
+                <Button kind="ghost" size="sm" disabled={!muted} onClick={() => setEvalOpen(true)}>
+                  {te("action")}
+                </Button>
+              </span>
+            )}
           </div>
         </div>
       )}
     </div>
+    {/* outside the card: a decided card is muted (opacity 0.6) and would fade the modal */}
+    {evalOpen && (
+      <EvalCasePreviewModal findingId={f.id} prId={prId} onClose={() => setEvalOpen(false)} />
+    )}
+    </>
   );
 }

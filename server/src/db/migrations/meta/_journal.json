@@ -99,6 +99,20 @@
       "when": 1796599598262,
       "tag": "0013_chunky_weapon_omega",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796805850828,
+      "tag": "0014_windy_thunderbird",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1796928287257,
+      "tag": "0015_faithful_risque",
+      "breakpoints": true
     }
   ]
 }
