@@ -5,9 +5,9 @@
 Local-first AI PR reviewer. Course starter: Part-0 works end to end; each lesson adds one feature.
 
 ## Stack
-- Node ≥ 22 (`nvm use 22`), TypeScript ESM. Package managers: **pnpm** in `server/`, `client/`; **npm** in `reviewer-core/`, `e2e/`.
+- Node ≥ 22 (`nvm use 22`), TypeScript ESM. Package managers: **pnpm** in `server/`, `client/`, `agent-runner/`; **npm** in `reviewer-core/`, `e2e/`.
 - `server/` Fastify 5 + Drizzle ORM + Postgres/pgvector (Docker) · `client/` Next.js 15 + React 19 + TanStack Query + next-intl
-- `reviewer-core/` pure review engine (zod, OpenAI-compatible SDK) · `e2e/` deterministic browser flows (no LLM) · tests: vitest everywhere
+- `reviewer-core/` pure review engine (zod, OpenAI-compatible SDK) · `agent-runner/` CI runner bundled (ncc) into exported repos, needs `server/` + `reviewer-core/` deps installed · `e2e/` deterministic browser flows (no LLM) · tests: vitest everywhere
 
 ## Commands
 - Bootstrap from zero (Postgres → .env → deps → migrate → seed → API :3001 + web :3000): `./scripts/dev.sh` (`--db-only`, `--no-client`, `--no-seed`)
@@ -16,6 +16,7 @@ Local-first AI PR reviewer. Course starter: Part-0 works end to end; each lesson
   - `cd server && pnpm typecheck && pnpm exec vitest run --exclude '**/*.it.test.ts'`
   - `cd client && pnpm typecheck && pnpm test`
   - `cd reviewer-core && npm run typecheck && npm test`
+  - `cd agent-runner && pnpm typecheck && pnpm test && pnpm build`
 - UI changes: also open the page in the running app — tests/typecheck don't catch Next bundling errors (see `client/INSIGHTS.md`).
 - Product eval gate (no LLM, fast): `cd server && pnpm verify:l06` — scoring table + 0-LLM, run snapshot, eval-contract parity, migrations it-test.
 - Harness evals (`evals/`, pnpm; details in `evals/README.md`):
@@ -46,7 +47,7 @@ user asks about FIRST — these are curated and may already answer it — then r
 
 ## Use when
 - Stack, commands, architecture, how to run → read `README.md`
-- Working inside a package → read that package's AGENTS.md: `server/AGENTS.md`, `client/AGENTS.md`, `reviewer-core/AGENTS.md`, `e2e/AGENTS.md`
+- Working inside a package → read that package's AGENTS.md: `server/AGENTS.md`, `client/AGENTS.md`, `reviewer-core/AGENTS.md`, `agent-runner/AGENTS.md`, `e2e/AGENTS.md`
 - Agent prompt templates → read `docs/agent-prompts/`
 
 ## Read When / Run When (evals)
