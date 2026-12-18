@@ -19,7 +19,13 @@
       "source": "Source",
       "findings": "Findings",
       "cost": "Cost",
-      "status": "Status"
+      "status": "Status",
+      "time": "Time",
+      "repository": "Repository",
+      "commit": "Commit",
+      "agent": "Agent",
+      "verdict": "Verdict",
+      "job": "Job"
     },
     "view": "View",
     "status": {
@@ -27,7 +33,16 @@
       "noFindings": "No findings",
       "failed": "Failed",
       "running": "Running"
-    }
+    },
+    "verdict": {
+      "passed": "Passed",
+      "blocked": "Blocked",
+      "failed": "Failed"
+    },
+    "viewInActions": "View in Actions",
+    "setupCta": "Set up CI for an agent",
+    "rejected": "{count} runs rejected",
+    "degradedBanner": "CI run refresh is degraded: {message}"
   },
   "exportWizard": {
     "title": "Export to CI",
@@ -35,7 +50,14 @@
     "thisAgent": "this agent",
     "back": "Back",
     "continue": "Continue",
-    "install": "Install",
+    "install": {
+      "prTitle": "Open a PR with these files",
+      "prBody": "DevDigest opens a PR in {repo} titled “Add DevDigest CI review: {agentName}” with the {count} generated files.",
+      "zipTitle": "Copy files as a zip",
+      "zipBody": "add them manually",
+      "recommended": "recommended",
+      "legacyNote": "If this repo already has another DevDigest workflow (e.g. `.github/workflows/devdigest.yml`) or old `.devdigest/agents/*.yaml`, delete them in the PR to avoid duplicate or failing reviews."
+    },
     "installing": "Installing…",
     "steps": {
       "target": "Target",
@@ -72,7 +94,58 @@
     "installCardTitle": "Open a PR with these files",
     "installCardBody": "DevDigest opens a PR in {repo} titled “Add DevDigest CI review” with the {count} generated files.",
     "ownerRepo": "owner/repo",
-    "secretNote": "Add {key} to the repo's Actions secrets before the workflow runs."
+    "secretNote": "Add {key} to the repo's Actions secrets before the workflow runs.",
+    "comingSoon": "coming soon",
+    "connectRepoFirst": "Connect a repository first",
+    "providerUnsupported": "The CI runner uses OpenRouter. Switch this agent to an OpenRouter model to export it.",
+    "runnerMissing": "Run `cd agent-runner && pnpm build` first.",
+    "filesToCreateTitle": "Files to create",
+    "bundledRunner": "bundled runner",
+    "bundledRunnerMeta": "{count} files, {size}",
+    "resetToGenerated": "Reset to generated",
+    "triggers": {
+      "opened": "pull_request:opened",
+      "synchronize": "pull_request:synchronize",
+      "reopened": "pull_request:reopened"
+    },
+    "postAsOptions": {
+      "githubReview": {
+        "label": "GitHub review",
+        "badge": "recommended",
+        "desc": "the only option that sets a verdict"
+      },
+      "prComment": {
+        "label": "PR comment"
+      },
+      "none": {
+        "label": "None (exit code only)"
+      }
+    },
+    "failOnLabel": "Fail CI on",
+    "blockMergeHint": "To block merges: set Fail CI on so the run exits non-zero, then add a required status check (DevDigest Review) in the repo's branch protection / ruleset. No GitHub App needed.",
+    "workflowLocked": "Workflow edited manually — reset it in Preview to change these.",
+    "selectTrigger": "Select at least one trigger",
+    "errors": {
+      "github_not_configured": "Settings → API Keys: use a token with repo + workflow scope",
+      "github_workflow_scope_missing": "Settings → API Keys: use a token with repo + workflow scope",
+      "repo_not_found": "Settings → API Keys: use a token with repo + workflow scope",
+      "ci_provider_unsupported": "The CI runner uses OpenRouter. Switch this agent to an OpenRouter model to export it.",
+      "runner_bundle_missing": "Run `cd agent-runner && pnpm build` first.",
+      "workflow_insecure": "This workflow is not allowed",
+      "generic": "Export failed. Try again."
+    },
+    "workflowInsecureHeading": "This workflow is not allowed",
+    "success": {
+      "title": "Exported to CI",
+      "prLink": "View pull request",
+      "zipDownloaded": "zip downloaded",
+      "nextSteps": "Next steps",
+      "addSecret": "Add the OPENROUTER_API_KEY secret (Settings → Secrets and variables → Actions)",
+      "merge": "Merge the pull request",
+      "makeRequired": "Make the DevDigest Review check required to block merges",
+      "approveNote": "If you post as GitHub review: enable Settings → Actions → General → Allow GitHub Actions to create and approve pull requests (or choose PR comment).",
+      "close": "Close"
+    }
   },
   "ciTab": {
     "heading": "Continuous Integration",
@@ -82,7 +155,30 @@
     "update": "Update CI",
     "noRepo": "Connect a repository first",
     "empty": "Not deployed to CI yet. Use “Publish to CI” to open a PR that adds the workflow + agent config.",
-    "installed": "installed {date}"
+    "installed": "installed {date}",
+    "title": "CI deployment",
+    "activeIn": "Active in {count} repos",
+    "updateConfig": "Update CI config",
+    "addToCi": "Add to CI",
+    "addRepository": "Add repository",
+    "failOn": "Fail CI on",
+    "failOnOptions": {
+      "critical": "Critical",
+      "warning": "Warning +",
+      "any": "Any",
+      "never": "Never"
+    },
+    "failOnHelp": "Exit non-zero when a finding at or above this severity lands. Pair with a required status check to block merges. Takes effect in CI after Update CI config.",
+    "status": {
+      "pr_open": "PR open",
+      "manual": "Manual install",
+      "active": "Active"
+    },
+    "outOfDate": "Out of date",
+    "noRunsYet": "No runs yet",
+    "target": "GitHub Actions",
+    "viewPr": "View pull request",
+    "runsHeading": "CI runs"
   },
   "publishDialog": {
     "title": "Publish to CI",
