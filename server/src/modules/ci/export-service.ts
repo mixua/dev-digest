@@ -80,7 +80,15 @@ export class CiExportService {
 
     if (input.action === 'files') {
       const zip = zipSync(Object.fromEntries(allFiles.map((f) => [f.path, strToU8(f.contents)])));
-      const row = await this.repo.upsertInstallation({ ...base, status: 'manual', prUrl: null, repositoryId: null });
+      // best-effort read (no writes): lets ingest validate repository_id later
+      let repositoryId: number | null = null;
+      try {
+        const [o, n] = connected.fullName.split('/') as [string, string];
+        repositoryId = (await (await this.container.github()).getRepository({ owner: o, name: n })).id;
+      } catch {
+        // no token / API failure: zip still works, ingest backfills the id
+      }
+      const row = await this.repo.upsertInstallation({ ...base, status: 'manual', prUrl: null, repositoryId });
       return {
         installation: toCiInstallation(row, { outOfDate: false, lastRun: null }),
         files: set.files,

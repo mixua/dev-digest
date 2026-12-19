@@ -23,13 +23,13 @@ export function buildFileSet(input: {
   const workflow = options.workflow_override ?? workflowGenerated;
 
   const files: CiFile[] = [
-    { path: `.devdigest/agents/${slugify(agent.name, 'agent')}.yaml`, contents: manifest.yaml, editable: true },
+    { path: `.devdigest/agents/${slugify(agent.name, 'agent')}.yaml`, contents: manifest.yaml, editable: false },
     ...enabled.map((s, i): CiFile => ({
       path: `.devdigest/skills/${skillSlugs[i]}.md`,
       contents: s.body,
-      editable: true,
+      editable: false,
     })),
-    { path: '.devdigest/memory.jsonl', contents: '', editable: true },
+    { path: '.devdigest/memory.jsonl', contents: '', editable: false },
     { path: WORKFLOW_PATH, contents: workflow, editable: true },
   ];
   return {

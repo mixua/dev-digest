@@ -92,6 +92,13 @@ export class CiRepository {
     });
   }
 
+  async setRepositoryId(installationId: string, repositoryId: number): Promise<void> {
+    await this.db
+      .update(t.ciInstallations)
+      .set({ repositoryId, updatedAt: new Date() })
+      .where(eq(t.ciInstallations.id, installationId));
+  }
+
   async markActive(installationId: string): Promise<void> {
     await this.db
       .update(t.ciInstallations)

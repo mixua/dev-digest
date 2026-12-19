@@ -3,7 +3,14 @@ import { ALLOWED_SECRETS } from './workflow.js';
 
 const ALLOWED_TYPES = new Set(['opened', 'synchronize', 'reopened']);
 const PINNED = /^[^@\s]+@[0-9a-f]{40}$/;
-const SECRET_REF = /\bsecrets\s*(?:\.\s*([A-Za-z0-9_-]+)|\[\s*['"]([^'"]+)['"]\s*\])/g;
+const SECRET_REF = /\bsecrets\s*(?:\.\s*([A-Za-z0-9_-]+)|\[\s*['"]([^'"]+)['"]\s*\])/gi;
+
+// `secrets` inside a ${{ }} expression, or a `secrets:` key (e.g. secrets: inherit); prose mentions are fine.
+const INDIRECT_SECRETS = /\$\{\{[^}]*\bsecrets\b|^\s*(?:-\s*)?secrets\s*:/im;
+const FORK_GATE = 'github.event.pull_request.head.repo.full_name == github.repository';
+const BASE_REF = '${{github.event.pull_request.base.sha}}';
+const HEAD_REF = /\$\{\{[^}]*(?:github\s*\.\s*event\s*\.\s*pull_request\s*\.\s*head|github\s*\.\s*head_ref)/i;
+const squash = (v: unknown) => String(v).replace(/\s+/g, '');
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -56,12 +63,23 @@ export function validateWorkflow(text: string): string[] {
     if (job.permissions !== undefined) out.push(`Job "${jobId}" must not set its own permissions`);
     if (typeof job.uses === 'string' && !PINNED.test(job.uses.split('#')[0]!.trim()))
       out.push(`Job "${jobId}": "${job.uses}" is not pinned to a 40-character commit SHA`);
+    if (typeof job.if !== 'string' || !squash(job.if).toLowerCase().includes(squash(FORK_GATE)))
+      out.push(`Job "${jobId}" must be gated to same-repo PRs: if: ${FORK_GATE}`);
     const steps = Array.isArray(job.steps) ? job.steps : [];
     steps.forEach((s, i) => {
       if (!isObj(s)) return;
       const label = typeof s.name === 'string' ? s.name : `step ${i + 1}`;
       if (s.uses !== undefined && (typeof s.uses !== 'string' || !PINNED.test(s.uses.trim())))
         out.push(`${jobId}/${label}: uses "${String(s.uses)}" is not pinned to a 40-character commit SHA`);
+      if (typeof s.uses === 'string' && s.uses.trim().startsWith('actions/checkout@')) {
+        const w = isObj(s.with) ? s.with : {};
+        if (squash(w.ref) !== BASE_REF)
+          out.push(`${jobId}/${label}: checkout must use ref: \${{ github.event.pull_request.base.sha }}`);
+        if (w['persist-credentials'] !== false && w['persist-credentials'] !== 'false')
+          out.push(`${jobId}/${label}: checkout must set persist-credentials: false`);
+        if (Object.values(w).some((v) => HEAD_REF.test(String(v))))
+          out.push(`${jobId}/${label}: checkout must not reference the PR head (github.event.pull_request.head / github.head_ref)`);
+      }
       if (typeof s.run === 'string' && s.run.includes('${{'))
         out.push(`${jobId}/${label}: \${{ }} expressions are not allowed inside run: (pass values via env:)`);
     });
@@ -72,12 +90,13 @@ export function validateWorkflow(text: string): string[] {
   const seen = new Set<string>();
   for (const m of text.matchAll(SECRET_REF)) {
     const name = (m[1] ?? m[2])!;
-    if (!allowed.has(name) && !seen.has(name)) {
-      seen.add(name);
+    const key = name.toUpperCase();
+    if (!allowed.has(key) && !seen.has(key)) {
+      seen.add(key);
       out.push(`Secret "${name}" is not allowed (only OPENROUTER_API_KEY and GITHUB_TOKEN)`);
     }
   }
-  if (/\bsecrets\b/.test(text.replace(SECRET_REF, '')))
+  if (INDIRECT_SECRETS.test(text.replace(SECRET_REF, '')))
     out.push('Indirect use of the secrets context (e.g. secrets: inherit, toJSON(secrets)) is not allowed');
 
   return out;

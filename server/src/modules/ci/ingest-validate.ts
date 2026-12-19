@@ -1,7 +1,7 @@
 // Pure ingest validation for CI artifacts (trust boundary: spec AC-36..AC-40, AC-47).
 // Artifact content is attacker-influenceable: only parsed numbers/names leave this file; nothing is executed or rendered.
 import { createHash } from 'node:crypto';
-import { unzipSync } from 'fflate';
+import { Unzip, UnzipInflate, UnzipPassThrough } from 'fflate';
 import { parse as parseYaml } from 'yaml';
 import { countBlockers } from '@devdigest/reviewer-core';
 import type { Finding } from '@devdigest/shared';
@@ -28,33 +28,60 @@ export type UnzipResult =
   | { ok: true; entries: Map<string, string> }
   | { ok: false; reason: 'artifact_too_large' | 'artifact_unreadable' };
 
+// Deflate expands <= ~1032x, so 512 B input slices keep any single inflate step under ~512 KB.
+const PUSH_SLICE = 512;
+
 export function unzipArtifact(zip: Uint8Array): UnzipResult {
   if (zip.byteLength > MAX_ZIP_BYTES) return { ok: false, reason: 'artifact_too_large' };
-  let oversize = false;
+  let tooLarge = false;
+  let seen = false;
   let manifests = 0;
-  let files: Record<string, Uint8Array>;
+  const chunks = new Map<string, Uint8Array[]>();
+  const sizes = new Map<string, number>();
   try {
-    // Only wanted, small entries are inflated; everything else is skipped by the filter.
-    files = unzipSync(zip, {
-      filter: (f) => {
-        if (!isWanted(f.name)) return false;
-        if (f.originalSize > MAX_ENTRY_BYTES) {
-          oversize = true;
-          return false;
+    const unzip = new Unzip((file) => {
+      seen = true;
+      if (!isWanted(file.name)) return;
+      if (file.name !== RESULT_FILE && file.name !== RUN_FILE && ++manifests > MAX_MANIFEST_ENTRIES) return;
+      if (file.originalSize !== undefined && file.originalSize > MAX_ENTRY_BYTES) {
+        tooLarge = true;
+        return;
+      }
+      const parts: Uint8Array[] = [];
+      chunks.set(file.name, parts);
+      let total = 0;
+      file.ondata = (err, data) => {
+        if (err || tooLarge) return;
+        total += data.byteLength;
+        if (total > MAX_ENTRY_BYTES) {
+          tooLarge = true;
+          chunks.delete(file.name);
+          return;
         }
-        if (f.name !== RESULT_FILE && f.name !== RUN_FILE && ++manifests > MAX_MANIFEST_ENTRIES) return false;
-        return true;
-      },
+        parts.push(data);
+        sizes.set(file.name, total);
+      };
+      file.start();
     });
+    unzip.register(UnzipInflate);
+    unzip.register(UnzipPassThrough);
+    for (let i = 0; i < zip.byteLength && !tooLarge; i += PUSH_SLICE) {
+      unzip.push(zip.subarray(i, i + PUSH_SLICE), i + PUSH_SLICE >= zip.byteLength);
+    }
   } catch {
-    return { ok: false, reason: 'artifact_unreadable' };
+    return tooLarge ? { ok: false, reason: 'artifact_too_large' } : { ok: false, reason: 'artifact_unreadable' };
   }
-  if (oversize) return { ok: false, reason: 'artifact_too_large' };
+  if (tooLarge) return { ok: false, reason: 'artifact_too_large' };
+  if (!seen) return { ok: false, reason: 'artifact_unreadable' };
   const entries = new Map<string, string>();
   const decoder = new TextDecoder('utf-8', { fatal: true });
-  for (const [name, bytes] of Object.entries(files)) {
-    // ponytail: forged originalSize is caught here post-inflate, after memory was spent (G10 ceiling: 1 MB zip cap bounds it)
-    if (bytes.byteLength > MAX_ENTRY_BYTES) return { ok: false, reason: 'artifact_too_large' };
+  for (const [name, parts] of chunks) {
+    const bytes = new Uint8Array(sizes.get(name) ?? 0);
+    let off = 0;
+    for (const c of parts) {
+      bytes.set(c, off);
+      off += c.byteLength;
+    }
     try {
       entries.set(name, decoder.decode(bytes));
     } catch {

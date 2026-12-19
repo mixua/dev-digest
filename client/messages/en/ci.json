@@ -25,7 +25,8 @@
       "commit": "Commit",
       "agent": "Agent",
       "verdict": "Verdict",
-      "job": "Job"
+      "job": "Job",
+      "duration": "Duration"
     },
     "view": "View",
     "status": {
@@ -59,6 +60,7 @@
       "legacyNote": "If this repo already has another DevDigest workflow (e.g. `.github/workflows/devdigest.yml`) or old `.devdigest/agents/*.yaml`, delete them in the PR to avoid duplicate or failing reviews."
     },
     "installing": "Installing…",
+    "installAction": "Install",
     "steps": {
       "target": "Target",
       "preview": "Preview",

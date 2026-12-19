@@ -88,7 +88,7 @@ function Wizard({ agent, onClose, initial }: Omit<ExportWizardProps, "open">) {
         <Button kind="primary" disabled={!canContinue} onClick={() => set({ step: s.step + 1 })}>{t("continue")}</Button>
       ) : (
         <Button kind="primary" loading={exp.isPending} disabled={!preview.data} onClick={install}>
-          {exp.isPending ? t("installing") : "Install"}
+          {exp.isPending ? t("installing") : t("installAction")}
         </Button>
       )}
     </div>

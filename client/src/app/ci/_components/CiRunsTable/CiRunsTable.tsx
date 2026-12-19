@@ -37,7 +37,7 @@ export function CiRunsTable({ runs, hideAgent = false }: { runs: CiRun[]; hideAg
     t("table.verdict"),
     t("table.findings"),
     t("table.cost"),
-    "Duration",
+    t("table.duration"),
     t("table.job"),
   ];
   return (

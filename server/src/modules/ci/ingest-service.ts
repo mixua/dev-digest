@@ -78,6 +78,11 @@ export class CiIngestService {
     rejected: CiRefreshResult['rejected'],
   ): Promise<Row[]> {
     const ref = repoRef(inst.repo);
+    if (inst.repositoryId == null) {
+      const { id } = await gh.getRepository(ref);
+      await this.repo.setRepositoryId(inst.id, id);
+      inst = { ...inst, repositoryId: id };
+    }
     const runs = await gh.listWorkflowRuns(ref, WORKFLOW_FILE, {
       createdAfter: inst.installedAt.toISOString(),
       perPage: RUNS_PER_LIST,
