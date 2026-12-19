@@ -29,15 +29,22 @@ export function PreviewStep({
   const size = `${(preview.runner.bytes / 1024).toFixed(0)} KB`;
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "240px 1fr", gap: 16 }} aria-busy={loading}>
+    <div style={{ display: "grid", gridTemplateColumns: "240px minmax(0, 1fr)", gap: 16 }} aria-busy={loading}>
       <div>
         <div style={{ fontSize: 11, fontWeight: 700, color: "var(--text-muted)", marginBottom: 6 }}>{t("filesToCreate")}</div>
         <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 4 }}>
           {preview.files.map((f) => (
             <li key={f.path}>
-              <Button kind={f === current ? "secondary" : "ghost"} size="sm" full aria-pressed={f === current} onClick={() => setSelected(f.path)}>
-                <span className="mono" style={{ fontSize: 12 }}>{f.path}</span>
-              </Button>
+              <button
+                type="button"
+                title={f.path}
+                aria-pressed={f === current}
+                onClick={() => setSelected(f.path)}
+                style={{ display: "block", width: "100%", minWidth: 0, textAlign: "left", padding: "5px 9px", borderRadius: 7, cursor: "pointer", border: "1px solid " + (f === current ? "var(--border)" : "transparent"), background: f === current ? "var(--bg-surface)" : "transparent", color: "var(--text-primary, inherit)", overflow: "hidden" }}
+              >
+                <span className="mono" style={{ display: "block", fontSize: 12, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.path.split("/").pop()}</span>
+                <span className="mono" style={{ display: "block", fontSize: 11, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.path.includes("/") ? f.path.slice(0, f.path.lastIndexOf("/") + 1) : "./"}</span>
+              </button>
             </li>
           ))}
           {preview.runner.files > 0 && (

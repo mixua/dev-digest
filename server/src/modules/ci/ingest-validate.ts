@@ -17,6 +17,7 @@ import type { WorkflowRunMeta } from '@devdigest/shared';
 export const MAX_ZIP_BYTES = 1_048_576;
 export const MAX_ENTRY_BYTES = 262_144;
 const MAX_MANIFEST_ENTRIES = 20;
+const MAX_TOTAL_BYTES = MAX_ENTRY_BYTES * (2 + MAX_MANIFEST_ENTRIES);
 const RESULT_FILE = 'devdigest-result.json';
 const RUN_FILE = 'devdigest-run.json';
 const MANIFEST_RE = /^\.devdigest\/agents\/[^/\\]+\.ya?ml$/;
@@ -35,13 +36,21 @@ export function unzipArtifact(zip: Uint8Array): UnzipResult {
   if (zip.byteLength > MAX_ZIP_BYTES) return { ok: false, reason: 'artifact_too_large' };
   let tooLarge = false;
   let seen = false;
+  let duplicate = false;
+  let grand = 0;
   let manifests = 0;
+  const wanted = new Set<string>();
   const chunks = new Map<string, Uint8Array[]>();
   const sizes = new Map<string, number>();
   try {
     const unzip = new Unzip((file) => {
       seen = true;
       if (!isWanted(file.name)) return;
+      if (wanted.has(file.name)) {
+        duplicate = true; // abort before any inflate
+        return;
+      }
+      wanted.add(file.name);
       if (file.name !== RESULT_FILE && file.name !== RUN_FILE && ++manifests > MAX_MANIFEST_ENTRIES) return;
       if (file.originalSize !== undefined && file.originalSize > MAX_ENTRY_BYTES) {
         tooLarge = true;
@@ -53,7 +62,8 @@ export function unzipArtifact(zip: Uint8Array): UnzipResult {
       file.ondata = (err, data) => {
         if (err || tooLarge) return;
         total += data.byteLength;
-        if (total > MAX_ENTRY_BYTES) {
+        grand += data.byteLength;
+        if (total > MAX_ENTRY_BYTES || grand > MAX_TOTAL_BYTES) {
           tooLarge = true;
           chunks.delete(file.name);
           return;
@@ -65,12 +75,13 @@ export function unzipArtifact(zip: Uint8Array): UnzipResult {
     });
     unzip.register(UnzipInflate);
     unzip.register(UnzipPassThrough);
-    for (let i = 0; i < zip.byteLength && !tooLarge; i += PUSH_SLICE) {
+    for (let i = 0; i < zip.byteLength && !tooLarge && !duplicate; i += PUSH_SLICE) {
       unzip.push(zip.subarray(i, i + PUSH_SLICE), i + PUSH_SLICE >= zip.byteLength);
     }
   } catch {
     return tooLarge ? { ok: false, reason: 'artifact_too_large' } : { ok: false, reason: 'artifact_unreadable' };
   }
+  if (duplicate) return { ok: false, reason: 'artifact_unreadable' };
   if (tooLarge) return { ok: false, reason: 'artifact_too_large' };
   if (!seen) return { ok: false, reason: 'artifact_unreadable' };
   const entries = new Map<string, string>();
