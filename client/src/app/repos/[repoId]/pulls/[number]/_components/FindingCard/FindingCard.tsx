@@ -33,6 +33,7 @@ export function FindingCard({
   repoFullName,
   headSha,
   prId,
+  extraActions,
 }: {
   f: FindingRecord;
   focused?: boolean;
@@ -42,6 +43,8 @@ export function FindingCard({
   repoFullName?: string | null;
   headSha?: string | null;
   prId?: string | null;
+  /** Extra action buttons rendered between Dismiss and the eval-case action. */
+  extraActions?: React.ReactNode;
 }) {
   const t = useTranslations("prReview");
   const te = useTranslations("eval.caseFromFinding");
@@ -115,6 +118,7 @@ export function FindingCard({
             >
               {t("finding.dismiss")}
             </Button>
+            {extraActions}
             {f.eval_case_id ? (
               <span style={s.acceptedTag}>{te("created")}</span>
             ) : (
