@@ -301,6 +301,7 @@ All decisions below were approved with the spec: Decided (user, 2026-12-18).
 - D-9 Target repo = chosen from the workspace's connected repos (default: active repo); base branch = the repo's default branch.
 - D-10 Fail CI on shows four options (adds "Any", which exists in `CiFailOn`) instead of the design's three.
 - D-11 Default triggers `opened, synchronize` (design + brief), `reopened` opt-in; job timeout 10 min.
+- D-12 (supersedes the "editable" part of AC-11, AC-13 lock and D-6) The workflow is read-only in Preview; `workflow_override` is accepted only if identical to the generated workflow, otherwise 422 `workflow_insecure`. Why: security review found validator bypasses for edited workflows (expression parsing, step `shell:`/`with:` exfiltration); free edits cannot be made safe by validation. Decided (user, 2026-12-19).
 
 ## Open questions
 None open. Resolved (Decided (user, 2026-12-18)):

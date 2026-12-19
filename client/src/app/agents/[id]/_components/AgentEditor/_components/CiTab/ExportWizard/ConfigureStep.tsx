@@ -17,13 +17,11 @@ export function ConfigureStep({
   triggers,
   postAs,
   ciFailOn,
-  locked,
   onChange,
 }: {
   triggers: CiTrigger[];
   postAs: CiPostAs;
   ciFailOn: CiFailOn;
-  locked: boolean;
   onChange: (p: { triggers?: CiTrigger[]; postAs?: CiPostAs; ciFailOn?: CiFailOn }) => void;
 }) {
   const t = useTranslations("ci");
@@ -31,16 +29,11 @@ export function ConfigureStep({
   const toggle = (v: CiTrigger) => onChange({ triggers: triggers.includes(v) ? triggers.filter((x) => x !== v) : [...triggers, v] });
   return (
     <div style={{ display: "grid", gap: 18 }}>
-      {locked && (
-        <div role="status" style={{ fontSize: 13, color: "var(--text-secondary)" }}>
-          {w("workflowLocked")}
-        </div>
-      )}
       <div role="group" aria-labelledby="ci-trig" style={{ display: "grid", gap: 6 }}>
         <span id="ci-trig" style={label}>{w("triggerLabel")}</span>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {TRIGGERS.map(({ value, key }) => (
-            <button key={value} type="button" disabled={locked} aria-pressed={triggers.includes(value)} onClick={() => toggle(value)} style={{ ...chip(triggers.includes(value)), opacity: locked ? 0.5 : 1 }}>
+            <button key={value} type="button" aria-pressed={triggers.includes(value)} onClick={() => toggle(value)} style={chip(triggers.includes(value))}>
               {w(`triggers.${key}`)}
             </button>
           ))}
@@ -53,7 +46,7 @@ export function ConfigureStep({
         <span id="ci-post" style={label}>{w("postResultsLabel")}</span>
         {POST_AS.map(({ value, key }) => (
           <label key={value} style={{ display: "flex", gap: 8, alignItems: "baseline", fontSize: 13 }}>
-            <input type="radio" name="ci-post-as" disabled={locked} checked={postAs === value} onChange={() => onChange({ postAs: value })} />
+            <input type="radio" name="ci-post-as" checked={postAs === value} onChange={() => onChange({ postAs: value })} />
             <span>
               {w(`postAsOptions.${key}.label`)}
               {key === "githubReview" && <em style={{ color: "var(--text-muted)" }}> · {w("postAsOptions.githubReview.badge")} — {w("postAsOptions.githubReview.desc")}</em>}

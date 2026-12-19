@@ -15,7 +15,6 @@ export interface WizardState {
   postAs: CiPostAs;
   ciFailOn: CiFailOn; // wizard-only (Q1) — never written to the agent
   action: "open_pr" | "files";
-  editedWorkflow: string | null;
   result: CiExport | null;
 }
 
@@ -30,7 +29,6 @@ export function useExportWizard(agent: Agent, initial?: WizardInitial) {
       postAs: initial?.post_as ?? "github_review",
       ciFailOn: agent.ci_fail_on,
       action: "open_pr",
-      editedWorkflow: null,
       result: null,
     }),
   );

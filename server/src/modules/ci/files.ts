@@ -1,4 +1,5 @@
 import type { Agent, CiExportInput, CiFile, Skill } from '@devdigest/shared';
+import { workflowInsecure } from './errors.js';
 import { buildManifest } from './manifest.js';
 import { readRunnerBundle } from './runner-bundle.js';
 import { slugify, uniqueSlugs } from './slug.js';
@@ -20,7 +21,11 @@ export function buildFileSet(input: {
   const manifest = buildManifest(agent, skillSlugs, options.ci_fail_on);
   const runner = readRunnerBundle(input.runnerDir);
   const workflowGenerated = generateWorkflow({ triggers: options.triggers, postAs: options.post_as });
-  const workflow = options.workflow_override ?? workflowGenerated;
+  const norm = (v: string) => v.replace(/\r\n/g, '\n').trimEnd();
+  if (options.workflow_override !== undefined && norm(options.workflow_override) !== norm(workflowGenerated)) {
+    throw workflowInsecure(['Workflow edits are not supported — change triggers and post-as in Configure.']);
+  }
+  const workflow = workflowGenerated;
 
   const files: CiFile[] = [
     { path: `.devdigest/agents/${slugify(agent.name, 'agent')}.yaml`, contents: manifest.yaml, editable: false },
@@ -30,7 +35,7 @@ export function buildFileSet(input: {
       editable: false,
     })),
     { path: '.devdigest/memory.jsonl', contents: '', editable: false },
-    { path: WORKFLOW_PATH, contents: workflow, editable: true },
+    { path: WORKFLOW_PATH, contents: workflow, editable: false },
   ];
   return {
     files,

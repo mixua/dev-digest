@@ -34,7 +34,6 @@ function Wizard({ agent, onClose, initial }: Omit<ExportWizardProps, "open">) {
   const body = useRef<HTMLDivElement>(null);
 
   const repo = s.repo || activeRepo?.full_name || repos[0]?.full_name || "";
-  const edited = s.editedWorkflow !== null;
 
   // Focus first control on open / step change; restore focus to the trigger on close (G13).
   useEffect(() => {
@@ -45,14 +44,14 @@ function Wizard({ agent, onClose, initial }: Omit<ExportWizardProps, "open">) {
     body.current?.querySelector<HTMLElement>("select, input:not(:disabled), button:not(:disabled), textarea")?.focus();
   }, [s.step]);
 
-  // Regenerate the preview when options change, unless the workflow was edited by hand (AC-13).
+  // Regenerate the preview when options change.
   const { mutate } = preview;
   const key = `${repo}|${s.triggers.join()}|${s.postAs}|${s.ciFailOn}`;
   useEffect(() => {
-    if (s.step < 1 || !repo || edited || s.triggers.length === 0) return;
+    if (s.step < 1 || !repo || s.triggers.length === 0) return;
     mutate({ repo, target: "gha", post_as: s.postAs, triggers: s.triggers, ci_fail_on: s.ciFailOn });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [s.step >= 1, key, edited, mutate]);
+  }, [s.step >= 1, key, mutate]);
 
   const fileCount = preview.data ? preview.data.files.length + preview.data.runner.files : 0;
   const canContinue =
@@ -67,7 +66,6 @@ function Wizard({ agent, onClose, initial }: Omit<ExportWizardProps, "open">) {
         post_as: s.postAs,
         triggers: s.triggers,
         ci_fail_on: s.ciFailOn,
-        workflow_override: s.editedWorkflow ?? undefined,
       },
       {
         onSuccess: (result) => {
@@ -105,9 +103,9 @@ function Wizard({ agent, onClose, initial }: Omit<ExportWizardProps, "open">) {
         ) : s.step === 0 ? (
           <TargetStep repos={repos} repo={repo} onRepo={(r) => set({ repo: r })} />
         ) : s.step === 1 ? (
-          <PreviewStep preview={preview.data} loading={preview.isPending} error={preview.error} edited={s.editedWorkflow} onEdit={(v) => set({ editedWorkflow: v })} />
+          <PreviewStep preview={preview.data} loading={preview.isPending} error={preview.error} />
         ) : s.step === 2 ? (
-          <ConfigureStep triggers={s.triggers} postAs={s.postAs} ciFailOn={s.ciFailOn} locked={edited} onChange={set} />
+          <ConfigureStep triggers={s.triggers} postAs={s.postAs} ciFailOn={s.ciFailOn} onChange={set} />
         ) : (
           <InstallStep repo={repo} agentName={agent.name} count={fileCount} action={s.action} onAction={(action) => set({ action })} error={exp.error} />
         )}
