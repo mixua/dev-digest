@@ -1,0 +1,43 @@
+import type { Agent, CiExportInput, CiFile, Skill } from '@devdigest/shared';
+import { buildManifest } from './manifest.js';
+import { readRunnerBundle } from './runner-bundle.js';
+import { slugify, uniqueSlugs } from './slug.js';
+import { generateWorkflow, WORKFLOW_PATH } from './workflow.js';
+
+type Options = Pick<CiExportInput, 'post_as' | 'triggers' | 'ci_fail_on' | 'workflow_override'>;
+
+/** Assemble the exported file set (runner files returned separately). Reads no secrets. */
+export function buildFileSet(input: {
+  agent: Agent;
+  /** Linked skills in link order; disabled ones are skipped. */
+  skills: Skill[];
+  options: Options;
+  runnerDir?: string;
+}) {
+  const { agent, options } = input;
+  const enabled = input.skills.filter((s) => s.enabled);
+  const skillSlugs = uniqueSlugs(enabled.map((s) => s.name), 'skill');
+  const manifest = buildManifest(agent, skillSlugs, options.ci_fail_on);
+  const runner = readRunnerBundle(input.runnerDir);
+  const workflowGenerated = generateWorkflow({ triggers: options.triggers, postAs: options.post_as });
+  const workflow = options.workflow_override ?? workflowGenerated;
+
+  const files: CiFile[] = [
+    { path: `.devdigest/agents/${slugify(agent.name, 'agent')}.yaml`, contents: manifest.yaml, editable: true },
+    ...enabled.map((s, i): CiFile => ({
+      path: `.devdigest/skills/${skillSlugs[i]}.md`,
+      contents: s.body,
+      editable: true,
+    })),
+    { path: '.devdigest/memory.jsonl', contents: '', editable: true },
+    { path: WORKFLOW_PATH, contents: workflow, editable: true },
+  ];
+  return {
+    files,
+    runnerFiles: runner.files,
+    runner: { files: runner.files.length, bytes: runner.bytes },
+    workflowGenerated,
+    workflow,
+    manifest,
+  };
+}
