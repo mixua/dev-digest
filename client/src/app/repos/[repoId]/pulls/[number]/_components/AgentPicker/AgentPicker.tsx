@@ -7,7 +7,7 @@ import { useTranslations } from "next-intl";
 import { Button, Checkbox, Icon } from "@devdigest/ui";
 import { useAgents } from "@/lib/hooks/agents";
 import { useMultiAgentEstimates, useStartMultiAgentRun } from "@/lib/hooks/multiAgentReview";
-import { formatEstimate } from "@/app/multi-agent-review/_lib/format";
+import { formatDurationMs } from "@/app/multi-agent-review/_lib/format";
 import { s } from "./styles";
 
 export function AgentPicker({ prId, warnMerged = false }: { prId: string; warnMerged?: boolean }) {
@@ -24,7 +24,11 @@ export function AgentPicker({ prId, warnMerged = false }: { prId: string; warnMe
 
   const enabled = (agents ?? []).filter((a) => a.enabled);
   const checked = picked ?? enabled.map((a) => a.id);
-  const estimateOf = (id: string) => formatEstimate(estimates?.find((e) => e.agent_id === id));
+  // AC-1: "~Ns", or "n/a" without history
+  const estimateOf = (id: string) => {
+    const ms = estimates?.find((e) => e.agent_id === id)?.avg_duration_ms;
+    return ms == null ? "n/a" : t("estimate", { time: formatDurationMs(ms) });
+  };
 
   React.useEffect(() => {
     if (!open) return;

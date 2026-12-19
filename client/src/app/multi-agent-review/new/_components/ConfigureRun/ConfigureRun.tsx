@@ -85,19 +85,19 @@ export function ConfigureRun() {
         )}
       </div>
 
-      {!hasPr ? (
-        <div style={s.empty}>
-          <Icon.GitPullRequest size={21} style={{ color: "var(--text-muted)" }} />
-          <div style={s.emptyTitle}>{t("configure.pickPrFirstTitle")}</div>
-          <p style={s.emptyBody}>{t("configure.pickPrFirstBody")}</p>
-        </div>
-      ) : enabled.length === 0 ? (
+      {enabled.length === 0 ? (
         <div style={s.empty}>
           <div style={s.emptyTitle}>{t("configure.noAgentsTitle")}</div>
           <p style={s.emptyBody}>{t("configure.noAgentsBody")}</p>
           <Link href="/agents" style={{ fontSize: 13, color: "var(--accent-text)" }}>
             {t("configure.goToAgents")}
           </Link>
+        </div>
+      ) : !hasPr ? (
+        <div style={s.empty}>
+          <Icon.GitPullRequest size={21} style={{ color: "var(--text-muted)" }} />
+          <div style={s.emptyTitle}>{t("configure.pickPrFirstTitle")}</div>
+          <p style={s.emptyBody}>{t("configure.pickPrFirstBody")}</p>
         </div>
       ) : (
         <div style={s.list}>
