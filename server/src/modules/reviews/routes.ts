@@ -1,11 +1,21 @@
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { RunRequest, SmartDiffResponse } from '@devdigest/shared';
+import {
+  RunRequest,
+  SmartDiffResponse,
+  MultiAgentStartRequest,
+  MultiAgentStartResponse,
+  MultiAgentRunDetail,
+  MultiAgentLatest,
+  AgentRunEstimate,
+} from '@devdigest/shared';
+import { z } from 'zod';
 import type { RunEvent } from '@devdigest/shared';
 import { getContext } from '../_shared/context.js';
 import { IdParams } from '../_shared/schemas.js';
 import { NotFoundError } from '../../platform/errors.js';
 import { ReviewService } from './service.js';
+import { MultiAgentService } from './multi-agent-service.js';
 
 /**
  * reviews module.
@@ -14,12 +24,16 @@ import { ReviewService } from './service.js';
  *   GET    /runs/:id/trace                             → the single-document RunTrace
  *   GET    /pulls/:id/reviews                          → persisted reviews + findings for a PR
  *   POST   /findings/:id/(accept|dismiss)              → finding actions
+ *   POST   /pulls/:id/multi-agent-runs  {agent_ids}    → start a multi-agent run
+ *   GET    /multi-agent-runs/:id | /latest | /estimates → read / latest / per-agent estimates
+ *   GET    /pulls/:id/multi-agent-runs/latest          → latest multi-run of a PR
  */
 const FINDING_ACTIONS = ['accept', 'dismiss'] as const;
 export default async function reviewsRoutes(appBase: FastifyInstance) {
   const app = appBase.withTypeProvider<ZodTypeProvider>();
   const { container } = app;
   const service = new ReviewService(container);
+  const multi = new MultiAgentService(container);
 
   // ---- Run a review (manual trigger) -------------------------------
   // Tight per-route limit: each call can fan out to expensive LLM runs.
@@ -156,4 +170,54 @@ export default async function reviewsRoutes(appBase: FastifyInstance) {
       return result;
     });
   }
+
+  // ---- Multi-agent review -------------------------------------------------
+  app.post(
+    '/pulls/:id/multi-agent-runs',
+    {
+      schema: { params: IdParams, body: MultiAgentStartRequest, response: { 200: MultiAgentStartResponse } },
+      config: { rateLimit: { max: 10, timeWindow: '1 minute' } },
+    },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return multi.start(workspaceId, req.params.id, req.body.agent_ids, req.log);
+    },
+  );
+
+  // Static paths first (they win over `:id` in find-my-way anyway).
+  app.get(
+    '/multi-agent-runs/latest',
+    { schema: { response: { 200: MultiAgentLatest } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return multi.latest(workspaceId);
+    },
+  );
+
+  app.get(
+    '/multi-agent-runs/estimates',
+    { schema: { response: { 200: z.array(AgentRunEstimate) } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return multi.estimates(workspaceId);
+    },
+  );
+
+  app.get(
+    '/multi-agent-runs/:id',
+    { schema: { params: IdParams, response: { 200: MultiAgentRunDetail } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return multi.read(workspaceId, req.params.id);
+    },
+  );
+
+  app.get(
+    '/pulls/:id/multi-agent-runs/latest',
+    { schema: { params: IdParams, response: { 200: MultiAgentLatest } } },
+    async (req) => {
+      const { workspaceId } = await getContext(container, req);
+      return multi.latestForPr(workspaceId, req.params.id);
+    },
+  );
 }

@@ -163,7 +163,7 @@ Each PR contains only its own feature's files — checked with `git diff --name-
 
 ### Cross-agent grouping (US-6, US-7) — see *Grouping definition*
 - AC-39: The multi-run read shall include `groups` computed on the server by the *Grouping definition*, with **zero** model or embedding calls.   _(observable: unit test of the pure grouping function; grep — no LLM/provider reference in it)_
-- AC-40: Two findings shall be grouped WHEN they are in the same file, their inclusive line ranges overlap, and the title similarity ≥ the threshold (0.3); grouping shall be transitive.   _(observable: unit tests — same issue from 2 agents grouped; same lines but unrelated titles split (design: "Retry-After omitted" vs "429 body has no error code" at the same line); different file never grouped; A~B~C chain grouped)_
+- AC-40: Two findings shall be grouped WHEN they are in the same file, their inclusive line ranges overlap with a ±1 line tolerance, and the title similarity ≥ the threshold (0.15); grouping shall be transitive.   _(observable: unit tests — same issue from 2 agents grouped; same lines but unrelated titles split (design: "Retry-After omitted" vs "429 body has no error code" at the same line); different file never grouped; A~B~C chain grouped; demo case (Amendment 1): the 3-agent SSRF finding and the adjacent-line ShareBody finding (lines 14 vs 15) are grouped, while "No timeout" and "non-HTTPS" at overlapping lines stay separate)_
 - AC-41: Every group shall keep all its original findings with their finding id, agent id + name, severity, title and range; no finding shall belong to two groups, and every finding of every `done` child run shall belong to exactly one group (singletons included).   _(observable: unit test — union of group members = all findings, no duplicates)_
 - AC-42: Every group shall list one take per **roster agent** (all child runs of the multi-run, in column order): the agent's highest severity in the group, or `did_not_flag`; WHERE the agent's run failed or is still running, its take shall be `failed` / `pending` instead of `did_not_flag`.   _(observable: unit test with a failed and a running child)_
 - AC-43: A group shall be a **conflict** WHEN at least one other `done` roster agent did not flag it OR the flagging agents assigned different severities; a group where every `done` agent flagged it with the same severity shall not be a conflict.   _(observable: unit test for each case)_
@@ -186,8 +186,8 @@ Each PR contains only its own feature's files — checked with `git diff --name-
 Input: all persisted findings of the multi-run's `done` child runs (each with agent id, file, start_line, end_line, severity, title).
 
 1. **Same file:** exact path equality.
-2. **Line overlap:** inclusive ranges `[start_line, end_line]` overlap (`a.start ≤ b.end && b.start ≤ a.end`).
-3. **Title similarity:** token Jaccard over titles. Tokens = lowercase, split on non-alphanumeric characters, tokens shorter than 3 characters dropped. Similarity = |A∩B| / |A∪B|; empty union → 0. Threshold is one named constant, **0.3** — Decided (user, 2026-12-18); tuned after the demo, the value stays a single named constant.
+2. **Line overlap:** inclusive ranges `[s1,e1]`, `[s2,e2]` match with a ±1 line tolerance when `s1 ≤ e2+1 && s2 ≤ e1+1` (adjacent lines such as 14 vs 15 match).
+3. **Title similarity:** token Jaccard over titles. Tokens = lowercase, split on non-alphanumeric characters, tokens shorter than 3 characters dropped. Similarity = |A∩B| / |A∪B|; empty union → 0. Threshold is one named constant, **0.15** — Amended (user, 2026-12-19) from 0.3 after the demo; the value stays a single named constant.
 4. Two findings match when 1 ∧ 2 ∧ 3. Groups are the connected components of the match relation (transitive). Findings of the same agent can be in one group.
 5. Representative title, take per roster agent, conflict flag and ordering — AC-42…AC-45.
 
@@ -285,7 +285,7 @@ Shapes only. New names live in `contracts/multi-agent.ts`; they **must not colli
 - D-7 [ASSUMPTION] The results header button is labelled **Start new review** (brief) in the place of the design's "Configure run"; it opens Configure run with the PR preselected.
 - D-8 [ASSUMPTION] Header copy says "parallel fan-out", not the design's "fan-out via worktrees" (agents run in-process here).
 - D-9 [ASSUMPTION] Estimate = plain average over the last 10 completed runs of the agent, any PR/source.
-- D-11 Decided (user, 2026-12-18): Jaccard threshold 0.3 as a named constant, tuned after the demo.
+- D-11 Decided (user, 2026-12-18): Jaccard threshold 0.3 as a named constant, tuned after the demo. Amended (user, 2026-12-19) after demo: 0.15 + ±1 line; demo regrouping 8 → 5 groups.
 - D-10 [ASSUMPTION] Max 10 agents per multi-run.
 
 ## Open questions
@@ -300,3 +300,8 @@ Shapes only. New names live in `contracts/multi-agent.ts`; they **must not colli
 - Client: old dropdown `client/src/app/repos/[repoId]/pulls/[number]/_components/RunReviewDropdown/RunReviewDropdown.tsx`, used only by `PrDetailHeader.tsx:5`; trace drawer props `runId, agentName, prNumber, findings, running, onClose` (`.../RunTraceDrawer/RunTraceDrawer.tsx:19-28`); `FindingCard` with Accept/Dismiss + HW06 eval-case modal (`.../FindingCard/FindingCard.tsx`); hooks `useRunEvents`, `useFindingAction` (`client/src/lib/hooks/reviews.ts:154,186`).
 - Nav: no `GLOBAL` group yet (`client/src/vendor/ui/nav.ts:21-38`); `activeKeyFor` already maps `/multi-agent` → `multi-agent` (`client/src/components/app-shell/helpers.ts:27`).
 - Latest migration on `hw-base`: `0015_faithful_risque.sql` → A's is 0016.
+
+## Change log
+### Amendment 1 (2026-12-19)
+- Grouping tuned after the demo (PR #2, multi-run 4de7ff19): title threshold 0.3 → 0.15 and ±1 line overlap tolerance (D-11, AC-40).
+- Review-fix clarifications, no AC change: the trace drawer derives its column from live data; one eval-case link per finding (no duplicate findings); a run's newest review is shown.
