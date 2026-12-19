@@ -117,7 +117,7 @@ export function ConfigureRun() {
                   <div style={s.cardDesc}>{a.description}</div>
                 </div>
                 <span className="mono" style={s.cardEst}>
-                  {formatEstimate(estOf(a.id))}
+                  {formatEstimate(estOf(a.id), t)}
                 </span>
               </div>
             );
@@ -137,7 +137,7 @@ export function ConfigureRun() {
         </Button>
         {hasPr && selected.length > 0 && (
           <span className="mono" style={s.total}>
-            {formatTotalLine(selected.map(estOf))}
+            {formatTotalLine(selected.map(estOf), t)}
           </span>
         )}
       </div>

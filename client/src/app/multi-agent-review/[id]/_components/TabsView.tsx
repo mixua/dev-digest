@@ -68,7 +68,7 @@ export function TabsView({
           <div style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 4 }}>
             <MonoLink onClick={() => onTrace(col)}>{t("results.viewTrace")}</MonoLink>
             <span className="mono tnum" style={{ fontSize: 11, color: "var(--text-muted)" }}>
-              {t("tabs.summaryDuration")} {formatDurationMs(col.duration_ms)}
+              {t("tabs.summaryDuration")} {formatDurationMs(col.duration_ms, t("common.na"))}
             </span>
             <span className="mono tnum" style={{ fontSize: 11, color: "var(--text-muted)" }}>
               {t("tabs.summaryCost")} {formatCost(col.cost_usd)}

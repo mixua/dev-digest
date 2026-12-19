@@ -41,7 +41,7 @@ export function ColumnsView({
                   <div className="mono tnum" style={{ fontSize: 10.5, color: "var(--text-muted)" }}>
                     {running
                       ? t("columns.running")
-                      : t("columns.meta", { duration: formatDurationMs(col.duration_ms), cost: formatCost(col.cost_usd) })}
+                      : t("columns.meta", { duration: formatDurationMs(col.duration_ms, t("common.na")), cost: formatCost(col.cost_usd) })}
                   </div>
                   {running && liveLine(col.run_id) && (
                     <div className="mono" style={{ fontSize: 10.5, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>

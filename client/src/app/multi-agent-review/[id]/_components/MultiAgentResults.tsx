@@ -26,7 +26,7 @@ export function MultiAgentResults({ id }: { id: string }) {
   const [mode, setMode] = React.useState<Mode>("columns");
   const [selectedRunId, setSelectedRunId] = React.useState<string | null>(null);
   const [expandedFindingId, setExpandedFindingId] = React.useState<string | null>(null);
-  const [trace, setTrace] = React.useState<MultiAgentColumn | null>(null);
+  const [traceRunId, setTraceRunId] = React.useState<string | null>(null);
 
   const columns = data?.columns ?? [];
   const runningIds = columns.filter((c) => c.status === "running").map((c) => c.run_id);
@@ -76,6 +76,7 @@ export function MultiAgentResults({ id }: { id: string }) {
   }
 
   const selected = columns.find((c) => c.run_id === selectedRunId) ?? columns[0]!;
+  const traceCol = columns.find((c) => c.run_id === traceRunId);
   const modes: Mode[] = ["columns", "tabs"];
 
   return (
@@ -102,7 +103,7 @@ export function MultiAgentResults({ id }: { id: string }) {
         <span style={{ fontWeight: 600, color: "var(--text-primary)" }}>{t("results.prLabel", { number: data.pr_number, title: data.pr_title })}</span>
         <span style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6 }}>
           <Icon.Cpu size={14} style={{ color: "var(--accent)" }} />
-          {t("results.summary", { count: data.agent_count, duration: formatDurationMs(data.total_duration_ms), cost: formatCost(data.total_cost_usd) })}
+          {t("results.summary", { count: data.agent_count, duration: formatDurationMs(data.total_duration_ms, t("common.na")), cost: formatCost(data.total_cost_usd) })}
         </span>
       </div>
 
@@ -110,7 +111,7 @@ export function MultiAgentResults({ id }: { id: string }) {
         <ColumnsView
           columns={columns}
           liveLine={liveLine}
-          onTrace={setTrace}
+          onTrace={(c: MultiAgentColumn) => setTraceRunId(c.run_id)}
           onOpenFinding={(runId, findingId) => {
             setSelectedRunId(runId);
             setExpandedFindingId(findingId);
@@ -124,7 +125,7 @@ export function MultiAgentResults({ id }: { id: string }) {
           onSelect={(runId) => { setSelectedRunId(runId); setExpandedFindingId(null); }}
           expandedFindingId={expandedFindingId}
           liveLine={liveLine}
-          onTrace={setTrace}
+          onTrace={(c: MultiAgentColumn) => setTraceRunId(c.run_id)}
           onAction={(findingId, a: FindingActionKind) => action.mutate({ findingId, action: a, prId: data.pr_id })}
           pending={action.isPending}
           repoFullName={data.repo_full_name}
@@ -135,14 +136,14 @@ export function MultiAgentResults({ id }: { id: string }) {
 
       <DisagreeBlock groups={data.groups} />
 
-      {trace && (
+      {traceCol && (
         <RunTraceDrawer
-          runId={trace.run_id}
-          agentName={trace.agent_name}
+          runId={traceCol.run_id}
+          agentName={traceCol.agent_name}
           prNumber={data.pr_number}
-          findings={trace.findings}
-          running={trace.status === "running"}
-          onClose={() => setTrace(null)}
+          findings={traceCol.findings}
+          running={traceCol.status === "running"}
+          onClose={() => setTraceRunId(null)}
         />
       )}
     </div>

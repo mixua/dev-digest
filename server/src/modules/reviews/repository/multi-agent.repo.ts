@@ -94,7 +94,11 @@ export async function reviewsForRuns(
     .from(t.findings)
     .leftJoin(t.evalCases, eq(t.evalCases.sourceFindingId, t.findings.id))
     .where(inArray(t.findings.reviewId, ids));
-  const findings = joined.map((j) => ({ ...j.finding, evalCaseId: j.evalCaseId }));
+  // one row per finding: first linked eval case wins
+  const seen = new Set<string>();
+  const findings = joined
+    .filter((j) => !seen.has(j.finding.id) && !!seen.add(j.finding.id))
+    .map((j) => ({ ...j.finding, evalCaseId: j.evalCaseId }));
   return reviews.map((review) => ({
     review,
     findings: findings.filter((f) => f.reviewId === review.id),

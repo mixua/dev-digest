@@ -1,7 +1,9 @@
 import type { FindingGroup, GroupTake, MultiAgentRunStatus } from '@devdigest/shared';
 
-/** Token-Jaccard threshold for "same issue" titles (tuned after the demo). */
-export const TITLE_SIMILARITY_THRESHOLD = 0.3;
+/** Token-Jaccard threshold for "same issue" titles (tuned after demo: 0.15). */
+export const TITLE_SIMILARITY_THRESHOLD = 0.15;
+/** Lines of slack when matching finding ranges. */
+export const LINE_TOLERANCE = 1;
 
 type Sev = 'CRITICAL' | 'WARNING' | 'SUGGESTION';
 const SEV_RANK: Record<Sev, number> = { CRITICAL: 3, WARNING: 2, SUGGESTION: 1 };
@@ -70,8 +72,8 @@ export function groupFindings(columns: GroupingColumn[]): FindingGroup[] {
       const b = nodes[j]!;
       if (
         a.f.file === b.f.file &&
-        a.f.start_line <= b.f.end_line &&
-        b.f.start_line <= a.f.end_line &&
+        a.f.start_line <= b.f.end_line + LINE_TOLERANCE &&
+        b.f.start_line <= a.f.end_line + LINE_TOLERANCE &&
         jaccard(a.tokens, b.tokens) >= TITLE_SIMILARITY_THRESHOLD
       ) {
         parent[find(i)] = find(j);

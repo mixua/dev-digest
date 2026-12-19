@@ -12,6 +12,7 @@ import { s } from "./styles";
 
 export function AgentPicker({ prId, warnMerged = false }: { prId: string; warnMerged?: boolean }) {
   const t = useTranslations("multiAgentReview.picker");
+  const tc = useTranslations("multiAgentReview.common");
   const tp = useTranslations("prReview");
   const router = useRouter();
   const rootRef = React.useRef<HTMLDivElement>(null);
@@ -27,7 +28,7 @@ export function AgentPicker({ prId, warnMerged = false }: { prId: string; warnMe
   // AC-1: "~Ns", or "n/a" without history
   const estimateOf = (id: string) => {
     const ms = estimates?.find((e) => e.agent_id === id)?.avg_duration_ms;
-    return ms == null ? "n/a" : t("estimate", { time: formatDurationMs(ms) });
+    return ms == null ? tc("na") : t("estimate", { time: formatDurationMs(ms, tc("na")) });
   };
 
   React.useEffect(() => {

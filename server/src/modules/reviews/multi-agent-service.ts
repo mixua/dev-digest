@@ -77,7 +77,9 @@ export class MultiAgentService {
       this.container.db,
       children.map((c) => c.run.id),
     );
-    const byRun = new Map(reviews.map((r) => [r.review.runId, r]));
+    // reviews are newest-first: keep the first per run
+    const byRun = new Map<string | null, (typeof reviews)[number]>();
+    for (const r of reviews) if (!byRun.has(r.review.runId)) byRun.set(r.review.runId, r);
 
     const columns: MultiAgentColumn[] = children
       .map(({ run, agentName }): MultiAgentColumn => {
