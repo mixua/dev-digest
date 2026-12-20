@@ -44,3 +44,7 @@ so the next agent/session doesn't relearn it. Append-only — see the
 - Hide low confidence now hides confidence ≤ 0.7 (`> LOW_CONFIDENCE_THRESHOLD` stays visible); boundary test in `FindingsPanel.test.tsx`.
 
 ## Open Questions
+
+### HW07 · Export to CI (2026-12-20)
+- **2026-12-20** (Codebase Patterns) — the kit `Button` centres its content; for list rows (the wizard's file list) use a plain `<button>` with `minWidth: 0` + ellipsis, otherwise long paths get clipped and drift. Evidence: `client/src/app/agents/[id]/_components/AgentEditor/_components/CiTab/ExportWizard/PreviewStep.tsx`.
+- **2026-12-20** (Recurring Errors & Fixes) — closing a TanStack mutation's modal while it is pending unmounts the component and drops mutate-level `onSuccess` (no zip download, no message); keep the modal open while `isPending` or move the callback to the hook. Evidence: `.../CiTab/ExportWizard/ExportWizard.tsx`.
