@@ -164,6 +164,45 @@ export interface GitHubClient {
   getIssue(repo: RepoRef, n: number): Promise<IssueMeta>;
   /** GET /user — for "posting as @user". */
   currentLogin(): Promise<string>;
+  /** Repo id/default branch; `tokenScopes` from `x-oauth-scopes` (null for fine-grained tokens). */
+  getRepository(repo: RepoRef): Promise<RepoMeta>;
+  /** Completed runs of a workflow file; 404 (workflow not on default branch yet) → []. */
+  listWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    opts: { createdAfter: string; perPage: number },
+  ): Promise<WorkflowRunMeta[]>;
+  listRunArtifacts(repo: RepoRef, runId: number): Promise<RunArtifactMeta[]>;
+  /** Raw zip bytes; callers enforce size caps. */
+  downloadArtifact(repo: RepoRef, artifactId: number): Promise<Uint8Array>;
+}
+
+export interface RepoMeta {
+  id: number;
+  fullName: string;
+  defaultBranch: string;
+  tokenScopes: string[] | null;
+}
+
+export interface WorkflowRunMeta {
+  id: number;
+  attempt: number;
+  repositoryId: number;
+  event: string;
+  conclusion: string | null;
+  headSha: string;
+  htmlUrl: string;
+  createdAt: string;
+  runStartedAt: string | null;
+  updatedAt: string;
+  prNumbers: number[];
+}
+
+export interface RunArtifactMeta {
+  id: number;
+  name: string;
+  sizeInBytes: number;
+  expired: boolean;
 }
 
 // ---------- Git (simple-git, heavy) ----------
