@@ -93,7 +93,7 @@ function Wizard({ agent, onClose, initial }: Omit<ExportWizardProps, "open">) {
   );
 
   return (
-    <Modal width={820} title={t("title")} subtitle={t("subtitle", { agentName: agent.name })} onClose={onClose} footer={footer}>
+    <Modal width={820} title={t("title")} subtitle={t("subtitle", { agentName: agent.name })} onClose={exp.isPending ? () => {} : onClose} footer={footer}>
       <div style={{ padding: "16px 24px 0" }}>
         <ExportWizardSteps step={s.result ? 4 : s.step} labels={STEP_KEYS.map((k) => t(`steps.${k}`))} />
       </div>

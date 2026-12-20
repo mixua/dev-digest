@@ -273,11 +273,11 @@ export type CiRefreshResult = z.infer<typeof CiRefreshResult>;
  * Ingested back on refresh to populate `ci_runs` (L06).
  */
 export const CiResultArtifact = z.object({
-  findings_count: z.number().int(),
-  critical: z.number().int().nullish(),
-  warning: z.number().int().nullish(),
-  suggestion: z.number().int().nullish(),
-  cost_usd: z.number().nullable(),
+  findings_count: z.number().int().nonnegative(),
+  critical: z.number().int().nonnegative().nullish(),
+  warning: z.number().int().nonnegative().nullish(),
+  suggestion: z.number().int().nonnegative().nullish(),
+  cost_usd: z.number().nonnegative().nullable(),
   duration_ms: z.number().int().nullish(),
   agent: z.string(),
   version: z.string().nullish(),
