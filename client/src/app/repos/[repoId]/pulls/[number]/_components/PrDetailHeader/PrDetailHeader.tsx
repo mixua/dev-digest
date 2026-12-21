@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useCallback } from "react";
+import React from "react";
+import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { Icon, Avatar, Badge, Button, Tabs } from "@devdigest/ui";
-import { RunReviewDropdown } from "../RunReviewDropdown";
+import { AgentPicker } from "../AgentPicker";
+import { useLatestMultiAgentRunForPr } from "@/lib/hooks/multiAgentReview";
 import { s } from "./styles";
 import type { PrDetail } from "@/lib/types";
 
@@ -25,16 +28,9 @@ export function PrDetailHeader({
   findingsCount,
   githubUrl,
   onSetTab,
-  onRunStart,
-  onRunsStarted,
 }: PrDetailHeaderProps) {
-  const handleRunStart = useCallback(() => {
-    onRunStart();
-  }, [onRunStart]);
-
-  const handleRunsStarted = useCallback(() => {
-    onRunsStarted();
-  }, [onRunsStarted]);
+  const tm = useTranslations("multiAgentReview.picker");
+  const { data: latestMulti } = useLatestMultiAgentRunForPr(prId);
 
   const statusColor =
     pr.status === "merged"
@@ -89,14 +85,12 @@ export function PrDetailHeader({
           >
             View on GitHub
           </Button>
-          {prId && (
-            <RunReviewDropdown
-              prId={prId}
-              warnMerged={pr.status === "merged" || pr.status === "closed"}
-              onRunStart={handleRunStart}
-              onRunsStarted={handleRunsStarted}
-            />
+          {latestMulti && (
+            <Link href={`/multi-agent-review/${latestMulti.id}`} style={{ fontSize: 13, color: "var(--accent-text)" }}>
+              {tm("viewLatest")}
+            </Link>
           )}
+          {prId && <AgentPicker prId={prId} warnMerged={pr.status === "merged" || pr.status === "closed"} />}
         </div>
       </div>
       {(pr.status === "merged" || pr.status === "closed") && (

@@ -1,0 +1,99 @@
+{
+  "common": {
+    "unknownAgent": "Unknown agent",
+    "na": "n/a"
+  },
+  "nav": {
+    "global": "GLOBAL",
+    "multiAgentReview": "Multi-Agent Review"
+  },
+  "picker": {
+    "trigger": "Run Review",
+    "title": "Pick agents to run",
+    "clear": "Clear",
+    "run": "Run multi-agent review ({count})",
+    "noEnabled": "No enabled agents",
+    "configureAgents": "Configure agents…",
+    "viewLatest": "View multi-agent run",
+    "merged": "This PR is merged or closed — you can still run a review.",
+    "estimate": "~{time}"
+  },
+  "configure": {
+    "title": "Run a Multi-Agent Review",
+    "subtitle": "Fan one pull request out to several agents at once and compare their takes.",
+    "step1": "Pull request",
+    "step2": "Agents to run",
+    "selectPr": "Select a pull request",
+    "noPrs": "No pull requests in this repository",
+    "selectAll": "Select all",
+    "pickPrFirstTitle": "Pick a pull request first",
+    "pickPrFirstBody": "Choose which PR to review above, then select the agents to run on it.",
+    "noAgentsTitle": "No agents selected",
+    "noAgentsBody": "Pick at least one agent to fan out this review.",
+    "goToAgents": "Go to Agents",
+    "run": "Run multi-agent review ({count})",
+    "starting": "Starting…",
+    "total": "{time} · {cost} · parallel fan-out",
+    "totalApprox": "≈ {time}",
+    "withoutHistory": "{count} without history",
+    "loading": "Loading…"
+  },
+  "results": {
+    "title": "Multi-Agent Review",
+    "selectedAgents": "{count, plural, one {# selected agent} other {# selected agents}} · parallel",
+    "startNew": "Start new review",
+    "notFound": "Multi-agent run not found",
+    "notFoundBody": "This run does not exist or is not in this workspace.",
+    "toConfigure": "Run a Multi-Agent Review",
+    "noRunsLeft": "This multi-run has no agent runs left",
+    "summary": "{count} agents · parallel fan-out · {duration} total · {cost}",
+    "prLabel": "#{number} {title}",
+    "viewTrace": "View trace",
+    "noDetail": "No further detail",
+    "loading": "Loading…",
+    "status": {
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "mode": {
+      "label": "View mode",
+      "columns": "Columns",
+      "tabs": "Tabs"
+    }
+  },
+  "columns": {
+    "noFindings": "No findings from this agent",
+    "findingsCount": "{count, plural, one {# finding} other {# findings}}",
+    "running": "Running…",
+    "meta": "{duration} · {cost}",
+    "score": "Score {score}"
+  },
+  "tabs": {
+    "tabLabel": "{agent} {score}",
+    "accept": "Accept",
+    "dismiss": "Dismiss",
+    "learn": "Learn",
+    "learnTooltip": "Memory is not available yet",
+    "evalCase": "Turn into eval case",
+    "evalCaseCreated": "Eval case created",
+    "suggestedFix": "Suggested fix",
+    "confidence": "{pct}% conf",
+    "rationale": "Rationale",
+    "summaryDuration": "Duration",
+    "summaryCost": "Cost"
+  },
+  "disagree": {
+    "title": "Where agents disagree",
+    "onlyConflicts": "Show only conflicts",
+    "noConflicts": "No conflicts — every agent agrees on every group",
+    "noFindings": "No findings to compare",
+    "didNotFlag": "did not flag",
+    "failed": "failed",
+    "pending": "pending",
+    "location": "{file}:{line}",
+    "members": "Original findings",
+    "memberRange": "{file}:{start}-{end}"
+  }
+}

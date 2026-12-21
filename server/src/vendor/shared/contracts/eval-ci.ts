@@ -165,10 +165,20 @@ export const AgentManifest = z.object({
   // CI gate policy (see CiFailOn) — when the posted review should BLOCK
   // (REQUEST_CHANGES + fail the check) vs just comment. Default: block on critical.
   ci_fail_on: CiFailOn.default('critical'),
+  version: z.number().int().optional(),
 });
 export type AgentManifest = z.infer<typeof AgentManifest>;
 /** Caller-facing input type — `.default()` fields stay optional. */
 export type AgentManifestInput = z.input<typeof AgentManifest>;
+
+export const CiTrigger = z.enum(['opened', 'synchronize', 'reopened']);
+export type CiTrigger = z.infer<typeof CiTrigger>;
+export const CiPostAs = z.enum(['github_review', 'pr_comment', 'none']);
+export type CiPostAs = z.infer<typeof CiPostAs>;
+export const CiInstallationStatus = z.enum(['pr_open', 'manual', 'active']);
+export type CiInstallationStatus = z.infer<typeof CiInstallationStatus>;
+export const CiVerdict = z.enum(['passed', 'blocked', 'failed']);
+export type CiVerdict = z.infer<typeof CiVerdict>;
 
 /** Request body for `POST /agents/:id/export-ci`. */
 export const CiExportInput = z.object({
@@ -176,13 +186,29 @@ export const CiExportInput = z.object({
   target: CiTarget.default('gha'),
   /** "open_pr" opens a PR with the files; "files" just returns/persists them. */
   action: z.enum(['open_pr', 'files']).default('open_pr'),
-  post_as: z.enum(['github_review', 'pr_comment', 'none']).default('github_review'),
-  triggers: z.array(z.string()).default(['opened', 'synchronize', 'reopened']),
-  base: z.string().default('main'),
+  post_as: CiPostAs.default('github_review'),
+  // Default drops `reopened` (spec G12): the old default re-ran on every reopen.
+  triggers: z.array(CiTrigger).min(1).default(['opened', 'synchronize']),
+  ci_fail_on: CiFailOn.optional(),
+  workflow_override: z.string().max(65536).optional(),
+  base: z.string().default('main'), // ignored: base = repo default branch
 });
 export type CiExportInput = z.infer<typeof CiExportInput>;
 /** Caller-facing input type — `.default()` fields stay optional (web hooks). */
 export type CiExportInputBody = z.input<typeof CiExportInput>;
+
+/** Request body for `POST /agents/:id/ci/preview` (export input minus action/override). */
+export const CiPreviewInput = CiExportInput.omit({ action: true, workflow_override: true });
+export type CiPreviewInput = z.infer<typeof CiPreviewInput>;
+export type CiPreviewInputBody = z.input<typeof CiPreviewInput>;
+
+/** Response of `POST /agents/:id/ci/preview`. */
+export const CiPreview = z.object({
+  files: z.array(CiFile),
+  runner: z.object({ files: z.number().int(), bytes: z.number().int() }),
+  workflow_generated: z.string(),
+});
+export type CiPreview = z.infer<typeof CiPreview>;
 
 /** A persisted CI installation (mirrors `ci_installations`). */
 export const CiInstallation = z.object({
@@ -191,6 +217,15 @@ export const CiInstallation = z.object({
   repo: z.string(),
   target_type: CiTarget,
   installed_at: z.string(),
+  status: CiInstallationStatus,
+  pr_url: z.string().nullable(),
+  workflow_version: z.string(),
+  manifest_hash: z.string(),
+  out_of_date: z.boolean(),
+  triggers: z.array(CiTrigger),
+  post_as: CiPostAs,
+  ci_fail_on: CiFailOn,
+  last_run: z.object({ verdict: CiVerdict, ran_at: z.string() }).nullable(),
 });
 export type CiInstallation = z.infer<typeof CiInstallation>;
 
@@ -199,6 +234,7 @@ export const CiExport = z.object({
   installation: CiInstallation,
   files: z.array(CiFile),
   pr_url: z.string().nullable(),
+  zip: z.object({ name: z.string(), base64: z.string() }).nullable(),
 });
 export type CiExport = z.infer<typeof CiExport>;
 
@@ -218,19 +254,60 @@ export const CiRun = z.object({
   source: z.string().nullable(),
   agent: z.string().nullish(),
   duration_s: z.number().nullish(),
+  repo: z.string().nullish(),
+  commit_sha: z.string().nullish(),
+  agent_id: z.string().nullish(),
+  verdict: CiVerdict.nullish(),
+  critical: z.number().int().nullish(),
+  warning: z.number().int().nullish(),
+  suggestion: z.number().int().nullish(),
+  duration_ms: z.number().int().nullish(),
+  error: z.string().nullish(),
 });
 export type CiRun = z.infer<typeof CiRun>;
+
+/** `devdigest-run.json` — GitHub-side run metadata, cross-checked on ingest. */
+export const CiRunMetadata = z.object({
+  commit_sha: z.string().regex(/^[0-9a-f]{40}$/),
+  repository_id: z.number().int(),
+  run_id: z.number().int(),
+  pr_number: z.number().int(),
+});
+export type CiRunMetadata = z.infer<typeof CiRunMetadata>;
+
+/** Trace `ci` provenance block stored with an ingested run. */
+export const CiRunProvenance = z.object({
+  commit_sha: z.string(),
+  repository_id: z.number().int(),
+  repo: z.string(),
+  run_id: z.number().int(),
+  run_attempt: z.number().int(),
+  run_url: z.string(),
+  runner_version: z.string().optional(),
+  manifest_hash: z.string().optional(),
+  dependencies: z.object({ skills: z.array(z.string()), workflow_version: z.string() }),
+});
+export type CiRunProvenance = z.infer<typeof CiRunProvenance>;
+
+/** Result of `POST /ci/refresh`. */
+export const CiRefreshResult = z.object({
+  ingested: z.number().int(),
+  rejected: z.array(z.object({ run_id: z.number().int(), reason: z.string() })),
+  degraded: z.boolean(),
+  message: z.string().nullable(),
+});
+export type CiRefreshResult = z.infer<typeof CiRefreshResult>;
 
 /**
  * The artifact shape uploaded by the CI action (`devdigest-result.json`).
  * Ingested back on refresh to populate `ci_runs` (L06).
  */
 export const CiResultArtifact = z.object({
-  findings_count: z.number().int(),
-  critical: z.number().int().nullish(),
-  warning: z.number().int().nullish(),
-  suggestion: z.number().int().nullish(),
-  cost_usd: z.number().nullable(),
+  findings_count: z.number().int().nonnegative(),
+  critical: z.number().int().nonnegative().nullish(),
+  warning: z.number().int().nonnegative().nullish(),
+  suggestion: z.number().int().nonnegative().nullish(),
+  cost_usd: z.number().nonnegative().nullable(),
   duration_ms: z.number().int().nullish(),
   agent: z.string(),
   version: z.string().nullish(),

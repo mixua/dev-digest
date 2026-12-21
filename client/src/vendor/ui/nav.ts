@@ -35,6 +35,13 @@ export const NAV: NavGroup[] = [
       { key: "context", label: "Project Context", icon: "FileText", href: "/repos/:repoId/project-context" },
     ],
   },
+  {
+    section: "GLOBAL",
+    items: [
+      { key: "multi-agent", label: "Multi-Agent Review", icon: "Users", href: "/multi-agent-review" },
+      { key: "ci-runs", label: "CI Runs", icon: "Workflow", href: "/ci" },
+    ],
+  },
 ];
 
 export const SETTINGS_ITEM: NavItemDef = {

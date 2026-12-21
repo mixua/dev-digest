@@ -131,7 +131,7 @@ export class ReviewRunExecutor {
       runLog.info(`intent: computation failed — continuing without intent block (${(err as Error).message})`);
     }
 
-    for (const { agent, runId } of jobs) {
+    await Promise.all(jobs.map(async ({ agent, runId }) => {
       const agentStart = Date.now();
       logger?.info(
         { runId, agent: agent.name, provider: agent.provider, model: agent.model, prId: pull.id },
@@ -158,7 +158,7 @@ export class ReviewRunExecutor {
           `review: agent "${agent.name}" ${cancelled ? 'cancelled' : 'failed'}`,
         );
       }
-    }
+    }));
   }
 
   /** Execute a single agent's review against a PR, streaming progress. */

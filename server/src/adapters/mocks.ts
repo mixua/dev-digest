@@ -8,6 +8,9 @@ import type {
   StructuredResult,
   Embedder,
   GitHubClient,
+  RepoMeta,
+  WorkflowRunMeta,
+  RunArtifactMeta,
   RepoRef,
   PrMeta,
   PrDetail,
@@ -126,6 +129,16 @@ export interface MockGitHubOptions {
   login?: string;
   /** Existing inline review comments returned by listReviewComments. */
   comments?: PrReviewComment[];
+  repo?: RepoMeta;
+  runs?: WorkflowRunMeta[];
+  artifacts?: Record<number, RunArtifactMeta[]>;
+  artifactZips?: Record<number, Uint8Array>;
+  failOn?: Partial<
+    Record<
+      'getRepository' | 'listWorkflowRuns' | 'downloadArtifact' | 'commitFiles' | 'openPullRequest',
+      Error
+    >
+  >;
 }
 
 export class MockGitHubClient implements GitHubClient {
@@ -133,6 +146,7 @@ export class MockGitHubClient implements GitHubClient {
   public openedPrs: OpenPrPayload[] = [];
   public committed: CommitFilesPayload[] = [];
   public createdComments: CreateReviewCommentInput[] = [];
+  public downloads: number[] = [];
 
   constructor(private opts: MockGitHubOptions = {}) {}
 
@@ -217,11 +231,13 @@ export class MockGitHubClient implements GitHubClient {
   }
 
   async openPullRequest(_repo: RepoRef, payload: OpenPrPayload): Promise<{ url: string }> {
+    if (this.opts.failOn?.openPullRequest) throw this.opts.failOn.openPullRequest;
     this.openedPrs.push(payload);
     return { url: 'https://github.com/mock/mock/pull/1' };
   }
 
   async commitFiles(_repo: RepoRef, payload: CommitFilesPayload): Promise<{ branch: string }> {
+    if (this.opts.failOn?.commitFiles) throw this.opts.failOn.commitFiles;
     this.committed.push(payload);
     return { branch: payload.branch };
   }
@@ -237,6 +253,39 @@ export class MockGitHubClient implements GitHubClient {
 
   async currentLogin(): Promise<string> {
     return this.opts.login ?? 'mock-user';
+  }
+
+  async getRepository(repo: RepoRef): Promise<RepoMeta> {
+    if (this.opts.failOn?.getRepository) throw this.opts.failOn.getRepository;
+    return (
+      this.opts.repo ?? {
+        id: 1,
+        fullName: `${repo.owner}/${repo.name}`,
+        defaultBranch: 'main',
+        tokenScopes: ['repo', 'workflow'],
+      }
+    );
+  }
+
+  async listWorkflowRuns(
+    _repo: RepoRef,
+    _workflowFile: string,
+    _opts: { createdAfter: string; perPage: number },
+  ): Promise<WorkflowRunMeta[]> {
+    if (this.opts.failOn?.listWorkflowRuns) throw this.opts.failOn.listWorkflowRuns;
+    return this.opts.runs ?? [];
+  }
+
+  async listRunArtifacts(_repo: RepoRef, runId: number): Promise<RunArtifactMeta[]> {
+    return this.opts.artifacts?.[runId] ?? [];
+  }
+
+  async downloadArtifact(_repo: RepoRef, artifactId: number): Promise<Uint8Array> {
+    if (this.opts.failOn?.downloadArtifact) throw this.opts.failOn.downloadArtifact;
+    this.downloads.push(artifactId);
+    const zip = this.opts.artifactZips?.[artifactId];
+    if (!zip) throw Object.assign(new Error('artifact not found'), { status: 404 });
+    return zip;
   }
 }
 

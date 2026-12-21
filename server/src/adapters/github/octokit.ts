@@ -11,6 +11,9 @@ import type {
   OpenPrPayload,
   CommitFilesPayload,
   IssueMeta,
+  RepoMeta,
+  WorkflowRunMeta,
+  RunArtifactMeta,
 } from '@devdigest/shared';
 import { withRetry, withTimeout } from '../../platform/resilience.js';
 
@@ -368,5 +371,93 @@ export class OctokitGitHubClient implements GitHubClient {
       withTimeout(this.octokit.rest.users.getAuthenticated(), TIMEOUT),
     );
     return res.data.login;
+  }
+
+  async getRepository(repo: RepoRef): Promise<RepoMeta> {
+    const res = await withRetry(() =>
+      withTimeout(this.octokit.rest.repos.get({ owner: repo.owner, repo: repo.name }), TIMEOUT),
+    );
+    const scopes = res.headers['x-oauth-scopes'];
+    return {
+      id: res.data.id,
+      fullName: res.data.full_name,
+      defaultBranch: res.data.default_branch,
+      tokenScopes:
+        typeof scopes === 'string'
+          ? scopes.split(',').map((x) => x.trim()).filter(Boolean)
+          : null,
+    };
+  }
+
+  async listWorkflowRuns(
+    repo: RepoRef,
+    workflowFile: string,
+    opts: { createdAfter: string; perPage: number },
+  ): Promise<WorkflowRunMeta[]> {
+    try {
+      const res = await withRetry(() =>
+        withTimeout(
+          this.octokit.rest.actions.listWorkflowRuns({
+            owner: repo.owner,
+            repo: repo.name,
+            workflow_id: workflowFile,
+            status: 'completed',
+            per_page: opts.perPage,
+            created: `>=${opts.createdAfter}`,
+          }),
+          TIMEOUT,
+        ),
+      );
+      return res.data.workflow_runs.map((r) => ({
+        id: r.id,
+        attempt: r.run_attempt ?? 1,
+        repositoryId: r.repository.id,
+        event: r.event,
+        conclusion: r.conclusion,
+        headSha: r.head_sha,
+        htmlUrl: r.html_url,
+        createdAt: r.created_at,
+        runStartedAt: r.run_started_at ?? null,
+        updatedAt: r.updated_at,
+        prNumbers: (r.pull_requests ?? []).map((p) => p.number),
+      }));
+    } catch (e) {
+      if ((e as { status?: number }).status === 404) return [];
+      throw e;
+    }
+  }
+
+  async listRunArtifacts(repo: RepoRef, runId: number): Promise<RunArtifactMeta[]> {
+    const res = await withRetry(() =>
+      withTimeout(
+        this.octokit.rest.actions.listWorkflowRunArtifacts({
+          owner: repo.owner,
+          repo: repo.name,
+          run_id: runId,
+        }),
+        TIMEOUT,
+      ),
+    );
+    return res.data.artifacts.map((a) => ({
+      id: a.id,
+      name: a.name,
+      sizeInBytes: a.size_in_bytes,
+      expired: a.expired,
+    }));
+  }
+
+  async downloadArtifact(repo: RepoRef, artifactId: number): Promise<Uint8Array> {
+    const res = await withRetry(() =>
+      withTimeout(
+        this.octokit.rest.actions.downloadArtifact({
+          owner: repo.owner,
+          repo: repo.name,
+          artifact_id: artifactId,
+          archive_format: 'zip',
+        }),
+        TIMEOUT,
+      ),
+    );
+    return new Uint8Array(res.data as ArrayBuffer);
   }
 }
